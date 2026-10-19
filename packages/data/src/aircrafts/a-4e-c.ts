@@ -17,6 +17,7 @@ const aircraftDefinition: z.infer<typeof schemas.dcs.aircraft> = {
   era: 'Vietnam',
   isHelicopter: false,
   isMod: true,
+  requiredModule: 'A-4E-C',
   loadouts: [
     {
       task: 'Pinpoint Strike',

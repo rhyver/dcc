@@ -21,6 +21,8 @@ export const aircraft = z.object({
   maxWaypoints: z.number().optional(),
   isHelicopter: z.boolean().default(false).optional(),
   isMod: z.boolean().default(false).optional(),
+  /** DCS plugin id (declare_plugin) written to the mission's requiredModules */
+  requiredModule: z.string().optional(),
   isLarge: z.boolean().default(false).optional(),
   cruiseAltitude: z.number(),
   cruiseSpeed: z.number(),

@@ -1,6 +1,6 @@
 import { ensurePersistentGciEwrs, ensureSupercarriersForFlightGroups } from '@dcc/campaign'
 import { config, schemas } from '@dcc/contracts'
-import { factions, getAircraftDefinitions } from '@dcc/data'
+import { factions, getAircraftDefinitions, setCampaignModAircraft } from '@dcc/data'
 import * as luaTable from '@dcc/lua-table'
 import AdmZip from 'adm-zip'
 import { err, ok, Result } from 'neverthrow'
@@ -25,6 +25,7 @@ import {
 } from './mission-config-trigger'
 import { buildMissionCullingPlan, type MissionCullingManifest } from './mission-culling'
 import { options } from './options'
+import { addRequiredModules } from './required-modules'
 import casLuaScript from './scripts/cas.lua?raw'
 import ctldLuaScript from './scripts/ctld.lua?raw'
 import dccIadsLuaScript from './scripts/dcc_iads.lua?raw'
@@ -511,6 +512,7 @@ export async function generateMizFromCampaign(
   console.log('generating miz file')
 
   const campaign = structuredClone(sourceCampaign)
+  setCampaignModAircraft(campaign.modAircraft)
   ensureSupercarriersForFlightGroups(campaign, (aircraftName) =>
     getAircraftDefinitions().find((aircraft) => aircraft.name === aircraftName)
   )
@@ -945,6 +947,7 @@ export async function generateMizFromCampaign(
   }
 
   addFrontlineDrawings(mission, campaign, theatre)
+  addRequiredModules(mission)
 
   const missionLuaResult = luaTable.stringify(mission, { mixedKeyTypes: true })
   if (missionLuaResult.isErr()) {

@@ -177,6 +177,7 @@ async function scanModFolder(
       unit: unit && { ...unit, name: unitType, displayName: units.get(unitType)?.displayName },
       fallbackDisplayName: unitTypes.length === 1 ? entry.displayName : undefined,
       flyable: entry.flyableTypes.includes(unitType),
+      requiredModule: entry.pluginId,
       payloads
     })
     return { name: unitType, source, draft: definition, payloadCount: payloads.length, warnings }

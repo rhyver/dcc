@@ -7,7 +7,7 @@ import {
   migrateFalklandsSanCarlosFarp,
   migrateLegacyFalklandsNavalStarts
 } from '@dcc/campaign'
-import { getAircraftDefinitions, scenarios, theatres } from '@dcc/data'
+import { getAircraftDefinitions, scenarios, setCampaignModAircraft, theatres } from '@dcc/data'
 import { createStore } from '@xstate/store'
 import { produce } from 'immer'
 import * as z from 'zod'
@@ -406,8 +406,12 @@ export function resetFlightGroupClientSelections(campaign: Campaign) {
 export const activeStore = createStore({
   context: initialState,
   on: {
-    loadCampaign: (_, { campaign }: { campaign: Campaign }) =>
-      migrateLoadedCampaign(repairMissingDeadAircraftTypes(removeEmptyGroundGroups(campaign))),
+    loadCampaign: (_, { campaign }: { campaign: Campaign }) => {
+      setCampaignModAircraft(campaign.modAircraft)
+      return migrateLoadedCampaign(
+        repairMissingDeadAircraftTypes(removeEmptyGroundGroups(campaign))
+      )
+    },
 
     updateTime: (context, { time }: { time: Date }) =>
       produce(context, (draft) => {

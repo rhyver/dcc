@@ -21,6 +21,8 @@ import { assignStructures } from '@dcc/frontend/mission-generator'
 import { assignGroundGroups } from './assign-ground-groups'
 import { mirrorScenarioSides } from './mirror-scenario-sides'
 import { campaignsDir, stateFile } from '../../app-data'
+import { collectCampaignModAircraft } from '@dcc/data'
+import { ensureModAircraftLoaded } from '../mod-aircraft'
 
 type Coalition = z.infer<typeof schemas.coalition>
 type Campaign = z.infer<typeof schemas.campaign.campaign>
@@ -165,6 +167,7 @@ async function setActiveCampaignId(id: string) {
 }
 
 export const createCampaign = pub.campaign.createCampaign.handler(async ({ errors, input }) => {
+  await ensureModAircraftLoaded()
   const scenarios = getScenarios()
   const baseScenario = scenarios.find((entry) => entry.id === input.scenarioId && entry.available)
   if (baseScenario == null) {
@@ -630,6 +633,7 @@ export const createCampaign = pub.campaign.createCampaign.handler(async ({ error
   }
 
   ensurePersistentIadsEwrs(defaultState, theatre)
+  defaultState.modAircraft = collectCampaignModAircraft(defaultState)
 
   const result = schemas.campaign.campaign.safeParse(defaultState)
   if (!result.success) {

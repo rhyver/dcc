@@ -129,6 +129,7 @@ const reimport = pub.modAircraft.reimport.handler(async ({ input, errors }) => {
     definition: {
       ...existing.definition,
       loadouts: scanned.draft.loadouts,
+      requiredModule: scanned.draft.requiredModule ?? existing.definition.requiredModule,
       availableTasks: [
         ...new Set([...existing.definition.availableTasks, ...scanned.draft.availableTasks])
       ]

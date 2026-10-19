@@ -1,5 +1,6 @@
 import * as z from 'zod'
 
+import { aircraft as dcsAircraft } from '../../dcs/aircraft'
 import { coalition } from '../../schemas/coalition'
 import { era } from '../../schemas/era'
 import { flightGroup } from '../../schemas/flight-group'
@@ -393,6 +394,8 @@ export const campaign = z.preprocess(
       .optional(),
     logs: z.array(campaignLogEntry).default([]),
     scenarioId: z.string(),
+    /** Copies of the user mod aircraft this campaign uses, so it survives mod removal. */
+    modAircraft: z.array(dcsAircraft).optional(),
     coalitions: z.record(coalition, campaignCoalition)
   })
 )

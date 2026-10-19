@@ -21,6 +21,7 @@ import { syncDcsPersistenceForAppRuntime } from '../../dcs-persistence'
 import { campaignsDir, stateFile } from '../../app-data'
 import { validateDcsInstallPath } from '../../dcs-install'
 import { ensureModAircraftLoaded } from '../mod-aircraft'
+import { collectCampaignModAircraft } from '@dcc/data'
 
 const missionStateFileName = 'dcc_state.json'
 console.log('stateFile', stateFile)
@@ -265,8 +266,10 @@ const saveActiveCampaign = pub.campaign.saveActiveCampaign.handler(async ({ erro
     })
   }
 
+  await ensureModAircraftLoaded()
   const campaignToSave = {
     ...input,
+    modAircraft: collectCampaignModAircraft(input),
     updatedAt: new Date(),
     timeMultiplier: 0
   }

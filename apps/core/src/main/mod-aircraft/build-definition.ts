@@ -59,6 +59,8 @@ export type ModAircraftDraftInput = {
   unitType: string
   unit?: DcsUnitInfo
   fallbackDisplayName?: string
+  /** DCS plugin id from the mod's declare_plugin() */
+  requiredModule?: string
   flyable: boolean
   /** Ordered by preference; the first loadout per task is the one DCC uses. */
   payloads: DcsPayload[]
@@ -162,6 +164,7 @@ export function buildModAircraftDraft(input: ModAircraftDraftInput): ModAircraft
     controllable: input.flyable,
     isHelicopter,
     isMod: true,
+    requiredModule: input.requiredModule,
     cruiseAltitude,
     cruiseSpeed: round(cruiseSpeed, 2),
     era: 'Late CW',

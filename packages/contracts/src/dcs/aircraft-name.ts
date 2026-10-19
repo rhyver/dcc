@@ -1,6 +1,6 @@
 import * as z from 'zod'
 
-export const aircraftName = z.enum([
+export const builtinAircraftName = z.enum([
   // "Tornado GR4",
   // "Tornado IDS",
   // "F/A-18A",
@@ -139,3 +139,6 @@ export const aircraftName = z.enum([
   'VSN_F4C',
   'SK-60'
 ])
+
+// Built-in types plus DCS type names of user-imported mod aircraft.
+export const aircraftName = z.union([builtinAircraftName, z.string().min(1)])

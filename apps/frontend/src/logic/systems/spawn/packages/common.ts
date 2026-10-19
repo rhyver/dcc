@@ -1,5 +1,5 @@
 import { schemas } from '@dcc/contracts'
-import { aircrafts, scenarios, theatres } from '@dcc/data'
+import { getAircraftDefinition, scenarios, theatres } from '@dcc/data'
 import * as z from 'zod'
 
 import { calculateDistance } from '@/logic/utils/calculate-distance'
@@ -10,12 +10,6 @@ type Position = z.infer<typeof schemas.position>
 type AircraftName = z.infer<typeof schemas.dcs.aircraftName>
 type Scenario = z.infer<typeof schemas.scenario>
 type Theatre = z.infer<typeof schemas.theatre>
-
-const helicopterAircraftTypes = new Set(
-  Object.values(aircrafts)
-    .filter((aircraft) => aircraft.isHelicopter)
-    .map((aircraft) => aircraft.name)
-)
 
 export type AirdromeSelection = {
   name: string
@@ -102,7 +96,7 @@ export function getCoalitionCasHomeBases(
   aircraftType: AircraftName
 ): AirdromeSelection[] {
   const airdromes = getCoalitionAirdromes(draft, theatre, coalition)
-  return helicopterAircraftTypes.has(aircraftType)
+  return getAircraftDefinition(aircraftType)?.isHelicopter === true
     ? [...airdromes, ...getCoalitionFarps(draft, coalition)]
     : airdromes
 }

@@ -1,3 +1,4 @@
+export * from './aircraft-registry'
 export * as aircrafts from './aircrafts'
 export * from './buildings'
 export * from './callsigns'

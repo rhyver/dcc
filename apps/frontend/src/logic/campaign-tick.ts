@@ -1,6 +1,6 @@
 import { schemas } from '@dcc/contracts'
 import { advanceFalklandsCampaign, ensureSupercarriersForFlightGroups } from '@dcc/campaign'
-import { aircrafts, theatres } from '@dcc/data'
+import { getAircraftDefinitions, theatres } from '@dcc/data'
 import * as z from 'zod'
 
 import { debugLog } from '@/lib/debug'
@@ -65,7 +65,7 @@ export function applyLogicTick(draft: Campaign, delta: number) {
   )
   forEachActiveCoalition((coalition) => spawn(draft, coalition))
   ensureSupercarriersForFlightGroups(draft, (aircraftName) =>
-    Object.values(aircrafts).find((aircraft) => aircraft.name === aircraftName)
+    getAircraftDefinitions().find((aircraft) => aircraft.name === aircraftName)
   )
   updateFalklandsCampaign(draft)
   updateCampaignGoal(draft)

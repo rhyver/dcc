@@ -1,6 +1,6 @@
 import { config, schemas } from '@dcc/contracts'
 import { getDeploymentSites } from '@dcc/campaign'
-import { aircrafts } from '@dcc/data'
+import { getAircraftDefinition } from '@dcc/data'
 import * as z from 'zod'
 
 import {
@@ -16,11 +16,9 @@ type Coalition = z.infer<typeof schemas.coalition>
 type AircraftName = z.infer<typeof schemas.dcs.aircraftName>
 type Task = 'CASEVAC' | 'Troop Extraction'
 
-const aircraftMap = new Map(Object.values(aircrafts).map((aircraft) => [aircraft.name, aircraft]))
-
 function selectRecoveryAircraft(campaign: Campaign, coalition: Coalition, task: Task) {
   return (campaign.coalitions[coalition].aircraftTypes[task] ?? []).find(
-    (name) => aircraftMap.get(name as AircraftName)?.isHelicopter
+    (name) => getAircraftDefinition(name as AircraftName)?.isHelicopter
   ) as AircraftName | undefined
 }
 

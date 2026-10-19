@@ -1,6 +1,6 @@
 import { config, schemas } from '@dcc/contracts'
 import { evaluateCombatViability, getGroundGroupUnitCount } from '@dcc/campaign'
-import { aircrafts } from '@dcc/data'
+import { getAircraftDefinitions } from '@dcc/data'
 import * as z from 'zod'
 
 import { CapFlightGroup } from '../../../entities/cap-flight-group'
@@ -146,7 +146,7 @@ function getAvailableAircraftTypes(draft: Campaign, coalition: Coalition, task: 
   )
 
   return [...coalitionAircraftTypes].filter((aircraftType) =>
-    Object.values(aircrafts).some(
+    getAircraftDefinitions().some(
       (aircraft) => aircraft.name === aircraftType && aircraft.availableTasks.includes(task)
     )
   )

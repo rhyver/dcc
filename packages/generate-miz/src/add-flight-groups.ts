@@ -5,7 +5,7 @@ import {
   SUPERCARRIER_UNIT_TYPES
 } from '@dcc/campaign'
 import { config, schemas } from '@dcc/contracts'
-import { aircrafts, callsigns } from '@dcc/data'
+import { callsigns, getAircraftDefinition } from '@dcc/data'
 import { err, ok, Result } from 'neverthrow'
 import * as z from 'zod'
 
@@ -17,14 +17,6 @@ import {
   JTAC_FREQUENCY,
   RADIO_CHANNELS
 } from './radio-plan'
-
-// Build lookup map once
-const aircraftMap = new Map<string, z.infer<typeof schemas.dcs.aircraft>>()
-Object.values(aircrafts).forEach((def) => {
-  if (def && typeof def === 'object' && 'name' in def) {
-    aircraftMap.set(def.name, def)
-  }
-})
 
 export const STARTUP_DELAY_MS = 10 * 60 * 1000 // 10 minutes in milliseconds
 const FEET_TO_METERS = 0.3048
@@ -1239,7 +1231,7 @@ export function addFlightGroups(
 
       const link16Units = missionAircraft
         .map((aircraft, index) => ({
-          aircraftDef: aircraftMap.get(aircraft.aircraftName),
+          aircraftDef: getAircraftDefinition(aircraft.aircraftName),
           index,
           unitId: unitIds[index]
         }))
@@ -1335,7 +1327,7 @@ export function addFlightGroups(
       const firstAircraft = missionAircraft[0]
       if (!firstAircraft) return
 
-      const aircraftDef = aircraftMap.get(firstAircraft.aircraftName)
+      const aircraftDef = getAircraftDefinition(firstAircraft.aircraftName)
 
       if (!aircraftDef) {
         // eslint-disable-next-line no-console

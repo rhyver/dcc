@@ -1,5 +1,5 @@
 import { config, schemas } from '@dcc/contracts'
-import { aircrafts, scenarios, theatres } from '@dcc/data'
+import { getAircraftDefinition, scenarios, theatres } from '@dcc/data'
 import type * as z from 'zod'
 
 import { FlightGroup } from '../entities/flight-group'
@@ -15,7 +15,6 @@ type Coalition = z.infer<typeof schemas.coalition>
 type FlightGroupData = Campaign['coalitions']['player']['flightGroups'][number]
 type AircraftName = z.infer<typeof schemas.dcs.aircraftName>
 
-const aircraftMap = new Map(Object.values(aircrafts).map((aircraft) => [aircraft.name, aircraft]))
 const generatedRouteWaypointNames = new Set(['TakeOff', 'Ascend', 'Descent', 'Landing'])
 
 function getCampaignTheatre(campaign: Campaign) {
@@ -57,9 +56,11 @@ export function rehomeCasForAircraftChange(
   group: FlightGroupData,
   aircraftType: AircraftName
 ): boolean {
-  const aircraft = aircraftMap.get(aircraftType)
+  const aircraft = getAircraftDefinition(aircraftType)
   const previousAircraftType = group.aircrafts[0]?.aircraftName
-  const previousAircraft = previousAircraftType ? aircraftMap.get(previousAircraftType) : undefined
+  const previousAircraft = previousAircraftType
+    ? getAircraftDefinition(previousAircraftType)
+    : undefined
   if (
     group.task !== 'CAS' ||
     aircraft?.isHelicopter == null ||

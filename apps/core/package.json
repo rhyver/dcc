@@ -12,6 +12,7 @@
     "build:mac": "bun run clean:dist && electron-builder --projectDir ../.. -c apps/core/electron-builder.yml --mac",
     "build:linux": "bun run clean:dist && electron-builder --projectDir ../.. -c apps/core/electron-builder.yml --linux",
     "tsc": "tsc --noEmit",
+    "test": "vitest run",
     "lint": "eslint ./src",
     "lint:fix": "eslint ./src --fix",
     "clean": "rm -rf .turbo dist out node_modules"
@@ -38,6 +39,7 @@
     "@dcc/data": "workspace:*",
     "@dcc/frontend": "workspace:*",
     "@dcc/generate-miz": "workspace:*",
+    "@dcc/lua-table": "workspace:*",
     "@electron-toolkit/eslint-config-prettier": "^3.0.0",
     "@electron-toolkit/eslint-config-ts": "^3.1.0",
     "@electron-toolkit/tsconfig": "^2.0.0",

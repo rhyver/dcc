@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Community mod aircraft can be added from Settings > Mod Aircraft. DCC scans the DCS Saved
+  Games mods folders, reads loadouts from the mod and from Mission Editor payloads, and
+  offers the aircraft in the faction editor.
 - Full-fidelity MiG-29A Fulcrum support, ported from Samuelblew's Germany fork, with
   module-specific loadouts, Russia 1984 roster entries, and R-862 radio presets.
 - Native KRU GCI networks with separate coalition channels, kneeboard WAVE guidance, and

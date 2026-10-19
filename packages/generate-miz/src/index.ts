@@ -1,6 +1,6 @@
 import { ensurePersistentGciEwrs, ensureSupercarriersForFlightGroups } from '@dcc/campaign'
 import { config, schemas } from '@dcc/contracts'
-import { aircrafts, factions } from '@dcc/data'
+import { factions, getAircraftDefinitions } from '@dcc/data'
 import * as luaTable from '@dcc/lua-table'
 import AdmZip from 'adm-zip'
 import { err, ok, Result } from 'neverthrow'
@@ -512,7 +512,7 @@ export async function generateMizFromCampaign(
 
   const campaign = structuredClone(sourceCampaign)
   ensureSupercarriersForFlightGroups(campaign, (aircraftName) =>
-    Object.values(aircrafts).find((aircraft) => aircraft.name === aircraftName)
+    getAircraftDefinitions().find((aircraft) => aircraft.name === aircraftName)
   )
 
   const ewrEnabled = campaign.campaignParams?.ewr !== false

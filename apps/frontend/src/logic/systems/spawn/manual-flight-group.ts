@@ -1,6 +1,6 @@
 import { config, schemas } from '@dcc/contracts'
 import { evaluateCombatViability } from '@dcc/campaign'
-import { aircrafts } from '@dcc/data'
+import { getAircraftDefinitions } from '@dcc/data'
 import * as z from 'zod'
 
 import {
@@ -87,7 +87,7 @@ function getAvailableDeadAircraftTypes(draft: Campaign, coalition: Coalition) {
     return configuredDeadAircraftTypes
   }
 
-  const aircraftDefinitions = Object.values(aircrafts)
+  const aircraftDefinitions = getAircraftDefinitions()
   const coalitionAircraftTypes = new Set(
     Object.values(draft.coalitions[coalition].aircraftTypes).flat()
   )

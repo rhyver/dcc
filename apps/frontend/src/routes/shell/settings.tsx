@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Plane } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { coreClient } from '@/lib/orpc'
@@ -210,6 +210,27 @@ export function Settings() {
                       When enabled, `sanitizeModule(&apos;io&apos;)` and
                       `sanitizeModule(&apos;lfs&apos;)` are temporarily disabled as soon as you save
                       these settings and restored on app exit.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-gray-300">Mod Aircraft</label>
+                    <div className="flex items-center justify-between gap-3 rounded border border-gray-700 bg-gray-900 p-3">
+                      <span className="text-sm text-gray-200">
+                        Use aircraft from community mods installed in DCS
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigate('/settings/mod-aircraft')}
+                        className="shrink-0 border-synthwave-cyan/50 bg-transparent text-synthwave-cyan hover:bg-synthwave-cyan/10 hover:text-white"
+                      >
+                        <Plane className="h-4 w-4" />
+                        Manage
+                      </Button>
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      Added mod aircraft appear in the faction editor when creating a campaign.
                     </p>
                   </div>
 

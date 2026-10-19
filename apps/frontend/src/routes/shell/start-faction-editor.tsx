@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 
-import { aircraftCatalog, type Faction } from './start-campaign-options'
+import { getAircraftCatalog, type Faction } from './start-campaign-options'
 
 type FactionEditorProps = {
   mode: 'create' | 'customize'
@@ -56,7 +56,7 @@ export function FactionEditor({ mode, seedFaction, onCancel, onSave }: FactionEd
   )
   const visibleAircraft = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
-    return aircraftCatalog.filter((aircraft) => {
+    return getAircraftCatalog().filter((aircraft) => {
       const hasFactionTask = aircraft.availableTasks.some((task) => factionTaskNames.has(task))
       if (!hasFactionTask) return false
       if (!query) return true
@@ -253,6 +253,11 @@ export function FactionEditor({ mode, seedFaction, onCancel, onSave }: FactionEd
                             )}
                             {aircraft.controllable ? 'PLAYER' : 'AI'}
                           </span>
+                          {aircraft.isMod ? (
+                            <span className="rounded border border-synthwave-pink/40 bg-synthwave-pink/10 px-1.5 py-0.5 text-[0.55rem] text-synthwave-pink">
+                              MOD
+                            </span>
+                          ) : null}
                           <TooltipPrimitive.Root>
                             <TooltipPrimitive.Trigger asChild>
                               <span

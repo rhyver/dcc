@@ -6,11 +6,14 @@ import { RouterProvider } from 'react-router'
 import { router } from './router'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClient } from './lib/query'
+import { loadModAircraft } from './lib/mod-aircraft'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
-  </StrictMode>
-)
+void loadModAircraft().then(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </StrictMode>
+  )
+})

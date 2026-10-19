@@ -547,6 +547,13 @@ export const router = createHashRouter([
         }
       },
       {
+        path: '/settings/mod-aircraft',
+        lazy: async () => {
+          const { ModAircraft } = await import('./routes/shell/mod-aircraft')
+          return { Component: ModAircraft }
+        }
+      },
+      {
         path: '/mission-generator',
         lazy: async () => {
           const { MissionGenerator } = await import('./routes/mission-generator/mission-generator')

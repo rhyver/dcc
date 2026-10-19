@@ -7,7 +7,7 @@ import {
   migrateFalklandsSanCarlosFarp,
   migrateLegacyFalklandsNavalStarts
 } from '@dcc/campaign'
-import { aircrafts as aircraftDefinitions, scenarios, theatres } from '@dcc/data'
+import { getAircraftDefinitions, scenarios, theatres } from '@dcc/data'
 import { createStore } from '@xstate/store'
 import { produce } from 'immer'
 import * as z from 'zod'
@@ -151,7 +151,7 @@ function isAircraftTaskCompatible(
   task: FlightGroup['task'],
   options: { includeAiOnly?: boolean } = {}
 ) {
-  return Object.values(aircraftDefinitions).some(
+  return getAircraftDefinitions().some(
     (aircraft) =>
       aircraft.name === aircraftType &&
       (options.includeAiOnly === true || aircraft.controllable) &&
@@ -367,7 +367,7 @@ function migrateLoadedCampaign(campaign: Campaign): Campaign {
   return produce(campaign, (draft) => {
     migrateLegacyFalklandsNavalStarts(draft)
     ensureSupercarriersForFlightGroups(draft, (aircraftName) =>
-      Object.values(aircraftDefinitions).find((aircraft) => aircraft.name === aircraftName)
+      getAircraftDefinitions().find((aircraft) => aircraft.name === aircraftName)
     )
     const scenario = scenarios.find((entry) => entry.id === draft.scenarioId)
     const theatre = scenario
@@ -659,7 +659,7 @@ export const activeStore = createStore({
             aircraft.aircraftName = parsedAircraftType.data
           })
 
-          const aircraftDefinition = Object.values(aircraftDefinitions).find(
+          const aircraftDefinition = getAircraftDefinitions().find(
             (aircraft) => aircraft.name === parsedAircraftType.data
           )
           if (coalition.key === 'player' && aircraftDefinition) {

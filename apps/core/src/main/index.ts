@@ -9,6 +9,7 @@ import AdmZip from 'adm-zip'
 import { autoUpdater } from 'electron-updater'
 import icon from '../../resources/icon.png?asset'
 import { rpcHandler } from './api'
+import { ensureModAircraftLoaded } from './api/mod-aircraft'
 import { readFile, parseJson, writeFile } from './utils'
 import { enableDcsPersistenceForAppRuntime, findMissionScriptingPath } from './dcs-persistence'
 import { registerMissionGeneratorChatHandlers } from './api/mission-generator/chat-handler'
@@ -718,6 +719,7 @@ app.whenReady().then(() => {
   }
   registerRendererProtocol()
   enableDcsPersistenceForAppRuntime()
+  void ensureModAircraftLoaded()
   // Set app user model id for windows
   electronApp.setAppUserModelId('at.digitalcrewchief.app')
 

@@ -20,6 +20,7 @@ import { getTheatre } from '../data/get-theatre'
 import { syncDcsPersistenceForAppRuntime } from '../../dcs-persistence'
 import { campaignsDir, stateFile } from '../../app-data'
 import { validateDcsInstallPath } from '../../dcs-install'
+import { ensureModAircraftLoaded } from '../mod-aircraft'
 
 const missionStateFileName = 'dcc_state.json'
 console.log('stateFile', stateFile)
@@ -435,6 +436,7 @@ export const generateMiz = pub.campaign.generateMiz.handler(async ({ input, erro
   if (theatre == null) {
     throw errors.NOT_FOUND({ data: { message: 'Theatre not found', path: scenario.theatreName } })
   }
+  await ensureModAircraftLoaded()
   const result = await generateMizFromCampaign(input, theatre, mizPath)
   if (result.isErr()) {
     throw errors.FAILED_TO_WRITE_FILE({ data: { path: mizPath, message: result.error.message } })

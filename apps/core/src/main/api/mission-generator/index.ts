@@ -23,6 +23,7 @@ import { createModel } from './ai-provider'
 import { intakeMissionPlan } from './mission-plan-intake'
 import { isMissionChatAllowed, MISSION_TOPIC_REJECTION_MESSAGE } from './topic-guard'
 import { missionBriefingsDir, stateFile } from '../../app-data'
+import { ensureModAircraftLoaded } from '../mod-aircraft'
 
 type AppSettings = {
   missionExportPath?: string
@@ -273,6 +274,7 @@ export const generateMission = pub.missionGenerator.generateMission.handler(
       })
     }
 
+    await ensureModAircraftLoaded()
     const result = await generateMizFromCampaign(campaign, theatre, mizPath)
     if (result.isErr()) {
       throw errors.FAILED_TO_WRITE_FILE({ data: { path: mizPath, message: result.error.message } })

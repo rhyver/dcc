@@ -1,4 +1,4 @@
-import { aircrafts as aircraftDefinitions, scenarios } from '@dcc/data'
+import { getAircraftDefinitions, scenarios } from '@dcc/data'
 import { schemas } from '@dcc/contracts'
 import * as z from 'zod'
 
@@ -79,9 +79,10 @@ export function getCampaignYearForFactions(
   return factionYears.length > 0 ? Math.max(...factionYears) : fallbackYear
 }
 
-export const aircraftCatalog = Object.values(aircraftDefinitions).sort((left, right) =>
-  left.display_name.localeCompare(right.display_name)
-)
+export const getAircraftCatalog = () =>
+  [...getAircraftDefinitions()].sort((left, right) =>
+    left.display_name.localeCompare(right.display_name)
+  )
 
 export function getFactionAircraft(faction: Faction | undefined) {
   if (!faction) return []
@@ -96,7 +97,7 @@ export function getFactionAircraft(faction: Faction | undefined) {
   }
 
   return Array.from(rolesByAircraft, ([name, roles]) => {
-    const definition = aircraftCatalog.find((candidate) => candidate.name === name)
+    const definition = getAircraftCatalog().find((candidate) => candidate.name === name)
     return {
       name,
       displayName: definition?.display_name ?? name,

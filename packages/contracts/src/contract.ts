@@ -2,6 +2,7 @@ import { oc } from '@orpc/contract'
 import * as z from 'zod'
 
 import { campaign as campaignSchemas } from './campaign/schemas'
+import { dcs } from './dcs'
 import * as missionGeneratorSchemas from './mission-generator/schemas'
 import * as schemas from './schemas'
 
@@ -61,7 +62,12 @@ const createCampaign = base
       opponentFaction: schemas.faction.optional(),
       campaignYear: z.number().int().optional(),
       forceGpsEnabledDate: z.boolean().optional(),
-      playerSide: z.enum(['blue', 'red']).optional()
+      playerSide: z.enum(['blue', 'red']).optional(),
+      mode: campaignSchemas.campaignMode.optional(),
+      careerAircraft: dcs.aircraftName.optional(),
+      careerAcquisitionRule: campaignSchemas.careerAcquisitionRule.optional(),
+      escalation: z.boolean().optional(),
+      escalationEraDays: z.number().int().min(1).max(30).optional()
     })
   )
   .errors({
@@ -152,6 +158,22 @@ const loadMissionStateFromFile = base
   })
   .output(schemas.missionState)
 
+const saveBubbleCatalogue = base
+  .route({
+    summary: 'Write the live bubble catalogue beside dcc_state.json',
+    tags: ['Campaign', 'State']
+  })
+  .input(campaignSchemas.campaign)
+  .errors({
+    FAILED_TO_WRITE_FILE: {
+      data: z.object({
+        path: z.string(),
+        message: z.string()
+      })
+    }
+  })
+  .output(z.object({ written: z.boolean() }))
+
 const listCampaigns = base
   .route({
     summary: 'List all saved campaigns',
@@ -238,6 +260,7 @@ export const campaign = {
   generateMiz,
   loadMissionState,
   loadMissionStateFromFile,
+  saveBubbleCatalogue,
   listCampaigns,
   openCampaign,
   deleteCampaign,

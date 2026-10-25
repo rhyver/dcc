@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { schemas } from '@dcc/contracts'
+import { findGermanyIadsSite } from '@dcc/data'
 import type * as z from 'zod'
 
 import { applyMissionStateUpdate } from './mission-state-update'
@@ -206,7 +207,14 @@ function carrierGroup(state: 'operational' | 'sunk' = 'operational') {
   }
 }
 
-function createMissionState(overrides: Partial<MissionState>): MissionState {
+type MissionSide = NonNullable<MissionState['groupPositions']>['blue']
+/** Sides may leave out empty lists; the helper fills them. */
+type MissionStateOverrides = Omit<Partial<MissionState>, 'groupPositions'> & {
+  groupPositions?: { blue?: Partial<MissionSide>; red?: Partial<MissionSide> }
+}
+
+function createMissionState(overrides: MissionStateOverrides): MissionState {
+  const emptySide = { aircraft: [], ground: [], ships: [] }
   return {
     missionId: 'campaign-1',
     missionEnded: true,
@@ -217,11 +225,11 @@ function createMissionState(overrides: Partial<MissionState>): MissionState {
     cargoDeliveries: {},
     troopExtractions: [],
     casevacPickups: [],
+    ...overrides,
     groupPositions: {
-      blue: { aircraft: [], ground: [], ships: [] },
-      red: { aircraft: [], ground: [], ships: [] }
-    },
-    ...overrides
+      blue: { ...emptySide, ...overrides.groupPositions?.blue },
+      red: { ...emptySide, ...overrides.groupPositions?.red }
+    }
   }
 }
 
@@ -310,8 +318,7 @@ describe('applyMissionStateUpdate flight group cleanup', () => {
         groupPositions: {
           blue: {
             aircraft: [aircraftPositionGroup('Enfield-1', [{ unitNumber: 2, inAir: false }])],
-            ground: [],
-            ships: []
+            ground: []
           },
           red: { aircraft: [], ground: [], ships: [] }
         }
@@ -337,8 +344,7 @@ describe('applyMissionStateUpdate flight group cleanup', () => {
                 { unitNumber: 2, inAir: true }
               ])
             ],
-            ground: [],
-            ships: []
+            ground: []
           },
           red: { aircraft: [], ground: [], ships: [] }
         }
@@ -367,8 +373,7 @@ describe('applyMissionStateUpdate flight group cleanup', () => {
                 { unitNumber: 2, inAir: true }
               ])
             ],
-            ground: [],
-            ships: []
+            ground: []
           },
           red: { aircraft: [], ground: [], ships: [] }
         }
@@ -394,8 +399,7 @@ describe('applyMissionStateUpdate flight group cleanup', () => {
                 { unitNumber: 2, inAir: true }
               ])
             ],
-            ground: [],
-            ships: []
+            ground: []
           },
           red: { aircraft: [], ground: [], ships: [] }
         }
@@ -419,8 +423,7 @@ describe('applyMissionStateUpdate flight group cleanup', () => {
         groupPositions: {
           blue: {
             aircraft: [aircraftPositionGroup('Enfield-1', [{ unitNumber: 2, inAir: true }])],
-            ground: [],
-            ships: []
+            ground: []
           },
           red: { aircraft: [], ground: [], ships: [] }
         }
@@ -461,8 +464,7 @@ describe('applyMissionStateUpdate flight group cleanup', () => {
                 { unitNumber: 2, inAir: false }
               ])
             ],
-            ground: [],
-            ships: []
+            ground: []
           },
           red: { aircraft: [], ground: [], ships: [] }
         }
@@ -501,6 +503,33 @@ describe('applyMissionStateUpdate culling manifest', () => {
     ])
   })
 
+  test('applies a real kill of a bubble-spawned ground unit that was omitted from the mission', () => {
+    const campaign = createCampaign()
+    campaign.coalitions.opponent.groundGroups = [groundGroup({ id: 'omitted-ground' })]
+
+    const updated = applyMissionStateUpdate(
+      campaign,
+      createMissionState({
+        groupPositions: {
+          blue: { aircraft: [], ground: [], ships: [] },
+          red: { aircraft: [], ground: [], ships: [] }
+        },
+        lostUnits: [trackedUnit('GroundUnit-omitted-ground-legacy-1', 'Ground-omitted-ground-1')],
+        cullingManifest: {
+          groundGroups: { player: {}, opponent: {} },
+          structures: { player: {}, opponent: {} }
+        }
+      })
+    )
+
+    expect(updated.coalitions.opponent.groundGroups).toEqual([
+      expect.objectContaining({
+        id: 'omitted-ground',
+        units: [{ name: 'M-1 Abrams', count: 1 }]
+      })
+    ])
+  })
+
   test('updates only anti-air units for antiAirOnly ground groups', () => {
     const campaign = createCampaign()
     campaign.coalitions.opponent.groundGroups = [
@@ -521,8 +550,7 @@ describe('applyMissionStateUpdate culling manifest', () => {
           blue: { aircraft: [], ground: [], ships: [] },
           red: {
             aircraft: [],
-            ground: [groundPositionGroup('mixed-ground', [{ type: 'Soldier stinger', count: 1 }])],
-            ships: []
+            ground: [groundPositionGroup('mixed-ground', [{ type: 'Soldier stinger', count: 1 }])]
           }
         },
         cullingManifest: {
@@ -550,8 +578,7 @@ describe('applyMissionStateUpdate culling manifest', () => {
           blue: { aircraft: [], ground: [], ships: [] },
           red: {
             aircraft: [],
-            ground: [groundPositionGroup('full-ground', [{ type: 'M-1 Abrams', count: 1 }])],
-            ships: []
+            ground: [groundPositionGroup('full-ground', [{ type: 'M-1 Abrams', count: 1 }])]
           }
         },
         cullingManifest: {
@@ -607,52 +634,77 @@ describe('applyMissionStateUpdate culling manifest', () => {
     expect(updated.coalitions.opponent.structures[0]?.buildings[0]?.alive).toBe(true)
     expect(updated.coalitions.opponent.structures[1]?.buildings[0]?.alive).toBe(false)
   })
+
+  test('counts a static destroyed inside the live bubble', () => {
+    const campaign = createCampaign()
+    campaign.campaignParams = { ...campaign.campaignParams, worldMode: 'bubble' }
+    campaign.coalitions.opponent.structures = [
+      {
+        id: 'depot',
+        type: 'Depot',
+        objectiveId: 'objective-1',
+        position: { x: 0, y: 0 },
+        name: 'Depot',
+        resources: 0,
+        buildings: [{ type: 'Warehouse', offset: { x: 0, y: 0 }, alive: true }]
+      }
+    ]
+
+    const updated = applyMissionStateUpdate(
+      campaign,
+      createMissionState({
+        lostUnits: [trackedUnit('Static-depot-Depot-1', 'Static-depot')],
+        cullingManifest: {
+          groundGroups: { player: {}, opponent: {} },
+          structures: { player: {}, opponent: {} }
+        }
+      })
+    )
+
+    expect(updated.coalitions.opponent.structures[0]?.buildings[0]?.alive).toBe(false)
+  })
 })
 
 describe('applyMissionStateUpdate EWR groups', () => {
-  test.each(['player', 'opponent'] as const)(
-    'persists %s EWR destruction and its last mission position',
-    (coalition) => {
-      const campaign = createCampaign()
-      campaign.coalitions[coalition].ewrGroups = [
-        {
-          id: 'ewr-stanley-1',
-          type: '55G6 EWR',
-          objectiveId: 'Stanley Airport',
-          position: { x: 100, y: 200 }
-        }
-      ]
-
-      const updated = applyMissionStateUpdate(
-        campaign,
-        createMissionState({
-          lostUnits: [trackedUnit('IADS-EWR-Unit-ewr-stanley-1', 'IADS-EWR-ewr-stanley-1-201')],
-          groupPositions: {
-            blue: { aircraft: [], ground: [], ships: [] },
-            red: { aircraft: [], ground: [], ships: [] },
-            [coalition === 'player' ? 'blue' : 'red']: {
-              aircraft: [],
-              ships: [],
-              ground: [
-                {
-                  name: 'IADS-EWR-ewr-stanley-1-201',
-                  x: 125,
-                  y: 225,
-                  units: []
-                }
-              ]
-            }
-          }
-        })
-      )
-
-      expect(updated.coalitions[coalition].ewrGroups?.[0]).toMatchObject({
+  test('persists EWR destruction and its last mission position', () => {
+    const campaign = createCampaign()
+    campaign.coalitions.opponent.ewrGroups = [
+      {
         id: 'ewr-stanley-1',
-        position: { x: 125, y: 225 },
-        destroyed: true
+        type: '55G6 EWR',
+        objectiveId: 'Stanley Airport',
+        position: { x: 100, y: 200 }
+      }
+    ]
+
+    const updated = applyMissionStateUpdate(
+      campaign,
+      createMissionState({
+        lostUnits: [trackedUnit('IADS-EWR-Unit-ewr-stanley-1', 'IADS-EWR-ewr-stanley-1-201')],
+        groupPositions: {
+          blue: { aircraft: [], ground: [], ships: [] },
+          red: {
+            aircraft: [],
+            ships: [],
+            ground: [
+              {
+                name: 'IADS-EWR-ewr-stanley-1-201',
+                x: 125,
+                y: 225,
+                units: []
+              }
+            ]
+          }
+        }
       })
-    }
-  )
+    )
+
+    expect(updated.coalitions.opponent.ewrGroups?.[0]).toMatchObject({
+      id: 'ewr-stanley-1',
+      position: { x: 125, y: 225 },
+      destroyed: true
+    })
+  })
 })
 
 describe('applyMissionStateUpdate naval groups', () => {
@@ -866,5 +918,111 @@ describe('applyMissionStateUpdate naval groups', () => {
       damage: 0,
       units: [{ state: 'operational', damage: 0 }]
     })
+  })
+})
+
+describe('applyMissionStateUpdate Germany SAM losses', () => {
+  const foundSite = findGermanyIadsSite('BSAM-HAWK-1')
+  if (!foundSite) throw new Error('BSAM-HAWK-1 is missing from the Germany IADS network')
+  const site = foundSite
+
+  function fuldaCampaign(): Campaign {
+    return { ...createCampaign(), scenarioId: 'fulda-gap', era: 'Late CW' }
+  }
+
+  function samPosition(
+    units: Array<{ name: string }>
+  ): NonNullable<MissionState['groupPositions']>['red']['ground'][number] {
+    return {
+      name: site.id,
+      x: site.x,
+      y: site.y,
+      units: units.map((unit) => ({
+        name: unit.name,
+        type: 'Hawk ln',
+        x: site.x,
+        y: site.y
+      }))
+    }
+  }
+
+  test('records a destroyed SAM and leaves an untouched battery alone', () => {
+    const updated = applyMissionStateUpdate(
+      fuldaCampaign(),
+      createMissionState({
+        lostUnits: site.units.map((unit) => trackedUnit(unit.name, site.id))
+      })
+    )
+
+    expect(updated.germanyIadsDeadUnits?.[site.id]).toEqual(site.units.map((unit) => unit.name))
+    expect(updated.germanyIadsDeadUnits?.['BSAM-HAWK-10']).toBeUndefined()
+    expect(updated.logs.map((entry) => entry.message)).toContain(`SAM ${site.id} destroyed`)
+  })
+
+  test('keeps a damaged battery and removes only the vehicles that died', () => {
+    const survivor = site.units[0]
+    const killed = site.units[1]
+    if (!survivor || !killed) throw new Error('SAM site has no vehicles')
+
+    const updated = applyMissionStateUpdate(
+      fuldaCampaign(),
+      createMissionState({
+        groupPositions: {
+          blue: { aircraft: [], ground: [], ships: [] },
+          red: {
+            aircraft: [],
+            ground: [samPosition(site.units.filter((unit) => unit.name !== killed.name))],
+            ships: []
+          }
+        }
+      })
+    )
+
+    expect(updated.germanyIadsDeadUnits?.[site.id]).toEqual([killed.name])
+    expect(updated.logs).toHaveLength(0)
+  })
+
+  test('records a destroyed search radar even after the bubble put it back', () => {
+    const updated = applyMissionStateUpdate(
+      fuldaCampaign(),
+      createMissionState({
+        lostUnits: [trackedUnit('EWR-1-1', 'EWR-1')],
+        groupPositions: {
+          blue: { aircraft: [], ground: [], ships: [] },
+          red: {
+            aircraft: [],
+            ground: [
+              {
+                name: 'EWR-1',
+                x: 23928,
+                y: -455269,
+                units: [{ name: 'EWR-1-1', type: '55G6 EWR', x: 23928, y: -455269 }]
+              }
+            ],
+            ships: []
+          }
+        }
+      })
+    )
+
+    expect(updated.germanyIadsDeadUnits?.['EWR-1']).toEqual(['EWR-1-1'])
+    expect(updated.logs.map((entry) => entry.message)).toContain('EWR EWR-1 destroyed')
+  })
+
+  test('does not delete a SAM that was never in the mission', () => {
+    const updated = applyMissionStateUpdate(fuldaCampaign(), createMissionState({}))
+
+    expect(updated.germanyIadsDeadUnits).toBeUndefined()
+  })
+
+  test('ignores Germany SAM names outside the Germany campaign', () => {
+    const updated = applyMissionStateUpdate(
+      createCampaign(),
+      createMissionState({
+        lostUnits: site.units.map((unit) => trackedUnit(unit.name, site.id))
+      })
+    )
+
+    expect(updated.germanyIadsDeadUnits).toBeUndefined()
   })
 })

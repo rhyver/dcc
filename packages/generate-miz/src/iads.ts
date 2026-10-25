@@ -1,8 +1,15 @@
 import { schemas } from '@dcc/contracts'
-import { isNativeGciEnabled } from '@dcc/data'
+import {
+  campaignGciEnabled,
+  campaignIadsEra,
+  getGermanyIadsSites,
+  isGermanyIadsTheatre,
+  livingGermanyIadsSite
+} from '@dcc/data'
 import * as z from 'zod'
 
 import { resolveAiSkill } from './ai-skill'
+import { gciPictureAnchors } from './gci-anchors'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type Mission = z.infer<typeof schemas.dcs.mission>
@@ -24,7 +31,7 @@ function isEwrActive(
   campaign: Campaign,
   ewr: NonNullable<Campaign['coalitions']['player']['ewrGroups']>[number]
 ) {
-  return !ewr.destroyed && (!ewr.id.startsWith('gci-ewr-') || isNativeGciEnabled(campaign))
+  return !ewr.destroyed && (!ewr.id.startsWith('gci-ewr-') || campaignGciEnabled(campaign))
 }
 
 const INFRASTRUCTURE_TYPES = {
@@ -135,13 +142,32 @@ function collectAliveStructureUnitNames(
   return names
 }
 
-export function buildIadsConfig(mission: Mission, campaign: Campaign): MissionIadsConfig | null {
+export function buildIadsConfig(
+  mission: Mission,
+  campaign: Campaign,
+  theatre?: Parameters<typeof gciPictureAnchors>[1]
+): MissionIadsConfig | null {
   if (campaign.campaignParams?.iads === false) return null
   const hasLivingEwr =
     campaign.coalitions.opponent.ewrGroups?.some((ewr) => isEwrActive(campaign, ewr)) ?? false
-  if (campaign.coalitions.opponent.samGroups.length === 0 && !hasLivingEwr) return null
+  const hasAuthoredIads =
+    theatre &&
+    isGermanyIadsTheatre(theatre.name) &&
+    getGermanyIadsSites(campaignIadsEra(campaign)).some(
+      (site) =>
+        (site.kind === 'sam' || site.kind === 'ewr') &&
+        livingGermanyIadsSite(site, campaign.germanyIadsDeadUnits)
+    )
+  if (campaign.coalitions.opponent.samGroups.length === 0 && !hasLivingEwr && !hasAuthoredIads)
+    return null
 
-  addPersistentEwrGroups(mission, campaign, 'opponent')
+  const residentEwrIds = theatre ? gciPictureAnchors(campaign, theatre).ewrs : new Set<string>()
+  addPersistentEwrGroups(
+    mission,
+    campaign,
+    'opponent',
+    (ewr) => campaign.campaignParams?.worldMode !== 'bubble' || residentEwrIds.has(ewr.id)
+  )
 
   return {
     name: `DCC-${campaign.id}-red`,

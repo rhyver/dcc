@@ -6,13 +6,28 @@ import {
   recordInfantryCasualties,
   recoverCasualtyPoint
 } from '@dcc/campaign'
+import { canImportMissionState, missionStateImportKey } from '@/logic/mission-state-identity'
+import { applyConvoyMissionState } from '@/logic/systems/convoy-losses'
 import { schemas } from '@dcc/contracts'
-import { samTemplates, scenarios, theatres } from '@dcc/data'
+import {
+  campaignIadsEra,
+  germanyIadsControllingCoalition,
+  germanyIadsOwnersFromObjectives,
+  germanyIadsSamGroupName,
+  getGermanyIadsSites,
+  isGermanyIadsTheatre,
+  samTemplates,
+  scenarios,
+  theatres
+} from '@dcc/data'
 import * as z from 'zod'
 
+import { recordAirframeLoss } from '@/logic/systems/air-order-of-battle'
 import { FlightGroup } from '@/logic/entities/flight-group'
+import { logCombatAction } from '@/logic/simulation-log'
 import { updatePackages } from '@/logic/systems/update-packages'
 import { syncDownedPilotsFromMissionState } from '@/logic/systems/downed-pilots'
+import { chokedObjectiveIds } from '@/logic/systems/logistics-interdiction'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type MissionState = z.infer<typeof schemas.missionState>
@@ -23,7 +38,10 @@ type MissionGroundGroup = NonNullable<MissionState['groupPositions']>['blue']['g
 type MissionShipGroup = NonNullable<MissionState['groupPositions']>['blue']['ships'][number]
 type GroundCullingGroups = NonNullable<MissionState['cullingManifest']>['groundGroups'][Coalition]
 
-function campaignDateFromMissionTime(campaignTime: Date, missionTimeSeconds?: number): Date | null {
+export function campaignDateFromMissionTime(
+  campaignTime: Date,
+  missionTimeSeconds?: number
+): Date | null {
   if (missionTimeSeconds == null || !Number.isFinite(missionTimeSeconds)) {
     return null
   }
@@ -54,6 +72,89 @@ function getGeneratedUnitIndex(unitName: string): number | null {
 function getGeneratedGroundGroupId(name: string): string | null {
   const match = name.match(/^Ground-(.+)-\d+(?:-\d+)?$/)
   return match?.[1] ?? null
+}
+
+function syncGermanySamLosses(
+  draft: Campaign,
+  theatre: z.infer<typeof schemas.theatre> | undefined,
+  lostUnits: MissionState['lostUnits'],
+  groupPositions: MissionState['groupPositions']
+) {
+  if (!theatre || !isGermanyIadsTheatre(theatre.name)) return
+
+  const aliveUnitNames = new Set<string>()
+  for (const side of [groupPositions?.blue?.ground, groupPositions?.red?.ground]) {
+    for (const group of side ?? []) {
+      for (const unit of group.units) aliveUnitNames.add(unit.name)
+    }
+  }
+
+  const lostNames = new Set(lostUnits.map((unit) => unit.name))
+  const lostGroups = new Set(lostUnits.flatMap((unit) => (unit.groupName ? [unit.groupName] : [])))
+  const deadUnits = { ...(draft.germanyIadsDeadUnits ?? {}) }
+  const owners = germanyIadsOwnersFromObjectives(
+    theatre.objectives,
+    draft.coalitions.player.objectiveIds,
+    draft.coalitions.opponent.objectiveIds
+  )
+  let changed = false
+
+  for (const site of getGermanyIadsSites(campaignIadsEra(draft))) {
+    if ((site.kind !== 'sam' && site.kind !== 'ewr') || site.units.length === 0) continue
+
+    const previous = new Set(deadUnits[site.id] ?? [])
+    const next = new Set(previous)
+    const living = site.units.filter((unit) => !previous.has(unit.name))
+    const groupNames = [
+      site.id,
+      germanyIadsSamGroupName(site, 'player'),
+      germanyIadsSamGroupName(site, 'opponent')
+    ]
+
+    for (const unit of living) {
+      if (lostNames.has(unit.name)) next.add(unit.name)
+    }
+    if (living.some((unit) => aliveUnitNames.has(unit.name))) {
+      for (const unit of living) {
+        if (!aliveUnitNames.has(unit.name)) next.add(unit.name)
+      }
+    } else if (
+      groupNames.some((name) => lostGroups.has(name)) ||
+      living.some((unit) => lostNames.has(unit.name))
+    ) {
+      for (const unit of living) next.add(unit.name)
+    }
+
+    if (next.size === previous.size) continue
+
+    changed = true
+    deadUnits[site.id] = [...next]
+    const destroyed = site.units.every((unit) => next.has(unit.name))
+    const wasDestroyed = site.units.every((unit) => previous.has(unit.name))
+    if (destroyed && !wasDestroyed) {
+      logCombatAction(
+        draft,
+        germanyIadsControllingCoalition(site, owners),
+        `${site.kind === 'ewr' ? 'EWR' : 'SAM'} ${site.id} destroyed`
+      )
+    }
+  }
+
+  if (changed) draft.germanyIadsDeadUnits = deadUnits
+}
+
+/** A destroyed search radar stays dead while the sortie is still running, so the bubble catalogue stops asking for it. */
+export function applyLiveIadsDeaths(campaign: Campaign, missionState: MissionState): Campaign {
+  if (missionState.missionId !== campaign.id) return campaign
+  const scenario = scenarios.find((entry) => entry.id === campaign.scenarioId)
+  const theatre = scenario
+    ? theatres.find((entry) => entry.name === scenario.theatreName)
+    : undefined
+  if (!theatre) return campaign
+
+  return produce(campaign, (draft) => {
+    syncGermanySamLosses(draft, theatre, missionState.lostUnits ?? [], missionState.groupPositions)
+  })
 }
 
 function addLostSamUnitIndex(
@@ -414,6 +515,13 @@ function applyToCoalition(
       }
     }
 
+    // Shot down (not landed) aircraft leave the coalition's order of battle.
+    for (const aircraftState of aircraftStateNames) {
+      if (!aircraftState.names.some((name) => lostUnitNames.has(name))) continue
+      const aircraft = flightGroup.aircrafts.find((entry) => entry.id === aircraftState.aircraftId)
+      if (aircraft && !flightGroup.careerMission) recordAirframeLoss(draft, coalition, aircraft)
+    }
+
     if (terminalAircraftIds.size > 0) {
       flightGroup.aircrafts = flightGroup.aircrafts.filter(
         (aircraft) => !terminalAircraftIds.has(aircraft.id)
@@ -470,7 +578,51 @@ function applyToCoalition(
   }
 }
 
+function bubbleGroundUnitName(
+  groupId: string,
+  unit: { id?: string; count: number },
+  copy: number,
+  unitIndex: number
+) {
+  const id = unit.id ?? `legacy-${unitIndex + 1}`
+  const suffix = unit.count > 1 && unit.id ? `${unit.id}-${copy + 1}` : id
+  return `GroundUnit-${groupId}-${suffix}`
+}
+
+/** Corridor culling skips omitted columns. A real kill of a bubble-spawned unit still arrives in lostUnits. */
+function applyOmittedGroundDeaths(
+  draft: Campaign,
+  coalition: Coalition,
+  cullingGroups: GroundCullingGroups | undefined,
+  lostUnitNames: ReadonlySet<string>
+) {
+  if (!cullingGroups) return
+
+  for (const group of draft.coalitions[coalition].groundGroups) {
+    if (cullingGroups[group.id]) continue
+    let unitIndex = 0
+    const next: typeof group.units = []
+    for (const unit of group.units) {
+      const copies = Math.max(0, unit.count)
+      let alive = 0
+      for (let copy = 0; copy < copies; copy++) {
+        if (!lostUnitNames.has(bubbleGroundUnitName(group.id, unit, copy, unitIndex))) alive += 1
+        unitIndex += 1
+      }
+      if (alive > 0) next.push({ ...unit, count: alive })
+    }
+    group.units = next
+  }
+
+  draft.coalitions[coalition].groundGroups = draft.coalitions[coalition].groundGroups.filter(
+    (group) =>
+      Boolean(cullingGroups[group.id]) ||
+      group.units.reduce((sum, unit) => sum + Math.max(0, unit.count), 0) > 0
+  )
+}
+
 export function applyMissionStateUpdate(campaign: Campaign, missionState: MissionState): Campaign {
+  if (!canImportMissionState(campaign, missionState)) return campaign
   const lostUnits = missionState.lostUnits ?? []
   const landedUnits = missionState.landedUnits ?? []
   const lostUnitNames = new Set(lostUnits.map((unit) => unit.name))
@@ -495,7 +647,16 @@ export function applyMissionStateUpdate(campaign: Campaign, missionState: Missio
         )
       }
     }
-    const missionDate = campaignDateFromMissionTime(draft.time, missionState.time)
+    const missionDate = campaignDateFromMissionTime(
+      draft.activeSortieStartedAt ?? draft.time,
+      missionState.time
+    )
+    const elapsedSeconds = Math.max(
+      0,
+      ((missionDate?.getTime() ?? draft.time.getTime()) - draft.time.getTime()) / 1000
+    )
+    applyConvoyMissionState(draft, missionState, elapsedSeconds)
+    draft.lastMissionImportKey = missionStateImportKey(missionState)
     if (missionDate) {
       draft.time = missionDate
       draft.timeTarget = undefined
@@ -533,6 +694,13 @@ export function applyMissionStateUpdate(campaign: Campaign, missionState: Missio
       cullingManifest?.groundGroups.opponent,
       protectedGroundGroupIds
     )
+    applyOmittedGroundDeaths(draft, 'player', cullingManifest?.groundGroups.player, lostUnitNames)
+    applyOmittedGroundDeaths(
+      draft,
+      'opponent',
+      cullingManifest?.groundGroups.opponent,
+      lostUnitNames
+    )
     syncEwrGroupsFromMissionState(draft, 'player', groupPositions?.blue?.ground, lostUnits)
     syncEwrGroupsFromMissionState(draft, 'opponent', groupPositions?.red?.ground, lostUnits)
     syncNavalGroupsFromMissionState(draft, 'player', groupPositions?.blue?.ships, lostUnitNames)
@@ -542,6 +710,7 @@ export function applyMissionStateUpdate(campaign: Campaign, missionState: Missio
     const theatre = scenario
       ? theatres.find((entry) => entry.name === scenario.theatreName)
       : undefined
+    syncGermanySamLosses(draft, theatre, lostUnits, groupPositions)
     for (const coalition of ['player', 'opponent'] as const) {
       for (const group of [...draft.coalitions[coalition].groundGroups]) {
         const previousInfantry = infantryBefore.get(`${coalition}:${group.id}`) ?? 0
@@ -562,7 +731,13 @@ export function applyMissionStateUpdate(campaign: Campaign, missionState: Missio
           })
         }
         if (theatre) {
-          beginGroundGroupRetreat({ campaign: draft, coalition, theatre, group })
+          beginGroundGroupRetreat({
+            campaign: draft,
+            coalition,
+            theatre,
+            group,
+            blockedTransitIds: chokedObjectiveIds(draft, coalition)
+          })
         }
       }
 
@@ -627,7 +802,8 @@ export function applyMissionStateUpdate(campaign: Campaign, missionState: Missio
 
         for (const structure of draft.coalitions[coalition].structures) {
           const emittedStructures = cullingManifest?.structures[coalition]
-          if (emittedStructures && !emittedStructures[structure.id]) continue
+          const liveBubble = draft.campaignParams?.worldMode === 'bubble'
+          if (!liveBubble && emittedStructures && !emittedStructures[structure.id]) continue
 
           const namePrefix = `Static-${structure.id}-`
           for (const lostUnitName of lostUnitNames) {

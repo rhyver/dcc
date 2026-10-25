@@ -12,6 +12,7 @@
     "build:mac": "bun run clean:dist && electron-builder --projectDir ../.. -c apps/core/electron-builder.yml --mac",
     "build:linux": "bun run clean:dist && electron-builder --projectDir ../.. -c apps/core/electron-builder.yml --linux",
     "tsc": "tsc --noEmit",
+    "test": "vitest run",
     "lint": "eslint ./src",
     "lint:fix": "eslint ./src --fix",
     "clean": "rm -rf .turbo dist out node_modules"

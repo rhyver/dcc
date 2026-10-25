@@ -1,72 +1,37 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { schemas } from '@dcc/contracts'
-import { theatres } from '@dcc/data'
+import { factions, theatres } from '@dcc/data'
 import type * as z from 'zod'
-import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { canCreateManualFlightGroup, createManualFlightGroup } from './manual-flight-group'
+import { calculateDistance } from '@/logic/utils/calculate-distance'
+import { createManualFlightGroup } from './manual-flight-group'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type CoalitionData = Campaign['coalitions']['player']
 
-const campaignTime = new Date('2026-01-01T12:00:00.000Z')
+const campaignTime = new Date('1985-06-15T09:00:00.000Z')
+const theatre = theatres.find((candidate) => candidate.name === 'Cold War Germany')!
+const ramstein = theatre.airdromeDetails['Ramstein']!
+const tegel = theatre.airdromeDetails['Tegel']!
+const fightPosition = { x: ramstein.x + 60_000, y: ramstein.y + 60_000 }
 
-afterEach(() => {
-  vi.restoreAllMocks()
-})
-
-function createAircraftTypes(): CoalitionData['aircraftTypes'] {
-  const aircraftTypes = Object.fromEntries(
-    schemas.task.options.map((task) => [task, [] as string[]])
-  ) as CoalitionData['aircraftTypes']
-
-  aircraftTypes['Pinpoint Strike'] = ['F-16C_50']
-  aircraftTypes.CAS = ['A-10C']
-  aircraftTypes.DEAD = ['FA-18C_hornet']
-  aircraftTypes.SEAD = ['F-16C_50']
-  return aircraftTypes
-}
-
-function createCoalition(id: 'player' | 'opponent'): CoalitionData {
-  const caucasus = theatres.find((theatre) => theatre.name === 'Caucasus')!
-  const objectivePosition = (name: string) =>
-    caucasus.objectives.find((objective) => objective.name === name)!.position
-
+function createCoalition(
+  factionId: string,
+  airdromeName: string,
+  groundGroups: CoalitionData['groundGroups'] = []
+): CoalitionData {
+  const faction = factions.find((candidate) => candidate.id === factionId)!
   return {
-    id,
-    aircraftTypes: createAircraftTypes(),
-    groundUnitTypes: Object.fromEntries(
-      schemas.groundUnitType.options.map((type) => [type, [] as string[]])
-    ) as CoalitionData['groundUnitTypes'],
-    airdromeNames: id === 'player' ? ['Kobuleti'] : [],
-    objectiveIds: id === 'player' ? ['Kobuleti'] : ['Zugdidi', 'Enguri Dam'],
-    structures:
-      id === 'opponent'
-        ? ['Zugdidi', 'Enguri Dam'].map((objectiveId, index) => ({
-            id: `structure-${index + 1}`,
-            type: 'Ammo Depot' as const,
-            objectiveId,
-            position: objectivePosition(objectiveId),
-            name: 'Ammo Depot',
-            resources: 0,
-            buildings: [{ offset: { x: 0, y: 0 }, type: 'Workshop A', alive: true }]
-          }))
-        : [],
-    samGroups: id === 'opponent' ? [{ id: 'sam-1', type: 'SA-6', objectiveId: 'Zugdidi' }] : [],
-    groundGroups:
-      id === 'opponent'
-        ? [
-            {
-              id: 'ground-1',
-              objectiveId: 'Zugdidi',
-              position: objectivePosition('Zugdidi'),
-              state: 'idle' as const,
-              units: [{ name: 'Infantry AK', count: 5 }]
-            }
-          ]
-        : [],
+    id: factionId,
+    aircraftTypes: structuredClone(faction.aircraftTypes),
+    groundUnitTypes: {} as CoalitionData['groundUnitTypes'],
+    airdromeNames: [airdromeName],
+    objectiveIds: [],
+    structures: [],
+    samGroups: [],
+    groundGroups,
     flightGroups: [],
-    packages: [],
-    supplyNodes: {}
+    packages: []
   }
 }
 
@@ -80,50 +45,134 @@ function createCampaign(): Campaign {
     time: campaignTime,
     timeMultiplier: 1,
     logs: [],
-    scenarioId: 'red-bullet',
+    scenarioId: 'fulda-gap',
     coalitions: {
-      player: createCoalition('player'),
-      opponent: createCoalition('opponent')
+      player: createCoalition('west-germany-1985', 'Ramstein', [
+        {
+          id: 'ground-1',
+          objectiveId: 'Fulda',
+          targetObjectiveId: 'Vacha',
+          position: fightPosition,
+          state: 'combat',
+          units: [{ name: 'Leopard1A3', count: 4 }]
+        }
+      ]),
+      opponent: createCoalition('east-germany-1985', 'Tegel')
     }
   }
 }
 
-describe('targeted manual flight groups', () => {
-  test('creates a pinpoint strike for the selected structure', () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0)
+beforeEach(() => {
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('manual Fighter Sweep', () => {
+  test('sweeps the airspace over a ground fight and stops once that fight is covered', () => {
     const campaign = createCampaign()
 
-    const flightGroupId = createManualFlightGroup(campaign, 'player', 'Pinpoint Strike', {
-      id: 'structure-2'
-    })
+    const flightGroupId = createManualFlightGroup(campaign, 'player', 'Fighter Sweep')
+    const group = campaign.coalitions.player.flightGroups.find((fg) => fg.id === flightGroupId)
 
-    const flightGroup = campaign.coalitions.player.flightGroups.find(
-      (group) => group.id === flightGroupId
+    expect(group?.task).toBe('Fighter Sweep')
+    expect(group?.spawnSource).toBe('manual')
+    expect(group?.aircrafts[0]?.aircraftName).toBe('F-4E-45MC')
+    const sweep = group?.flightplan.waypoints.find((waypoint) => waypoint.name === 'Sweep')
+    expect(sweep?.type).toBe('Task')
+    expect(sweep?.position).toEqual(fightPosition)
+
+    expect(createManualFlightGroup(campaign, 'player', 'Fighter Sweep')).toBeNull()
+  })
+})
+
+describe('manual Training', () => {
+  test('flies practice legs on the friendly side of the home base and lands', () => {
+    const campaign = createCampaign()
+
+    const flightGroupId = createManualFlightGroup(campaign, 'player', 'Training')
+    const group = campaign.coalitions.player.flightGroups.find((fg) => fg.id === flightGroupId)
+
+    expect(group?.task).toBe('Training')
+    expect(group?.homeBase).toBe('Ramstein')
+    const waypoints = group?.flightplan.waypoints ?? []
+    expect(waypoints.at(-1)?.type).toBe('Landing')
+    const legs = waypoints.filter((waypoint) => waypoint.name.startsWith('Training'))
+    expect(legs).toHaveLength(4)
+
+    const homeToEnemy = calculateDistance({ x: ramstein.x, y: ramstein.y }, tegel)
+    const legCenter = {
+      x: legs.reduce((sum, leg) => sum + leg.position.x, 0) / legs.length,
+      y: legs.reduce((sum, leg) => sum + leg.position.y, 0) / legs.length
+    }
+    expect(calculateDistance(legCenter, tegel)).toBeGreaterThan(homeToEnemy)
+  })
+})
+
+describe('aircraft lists saved before Training existed', () => {
+  test('parse with an empty Training list', () => {
+    const faction = factions.find((candidate) => candidate.id === 'usa-1977')!
+    const { Training: _training, ...savedAircraftTypes } = faction.aircraftTypes
+
+    const parsed = schemas.faction.parse({ ...faction, aircraftTypes: savedAircraftTypes })
+
+    expect(parsed.aircraftTypes.Training).toEqual([])
+    expect(schemas.resolveTaskAircraftTypes(parsed.aircraftTypes, 'Training')).toContain(
+      'F-4E-45MC'
     )
-    expect(flightGroup?.target?.id).toBe('structure-2')
-    expect(
-      canCreateManualFlightGroup(campaign, 'player', 'Pinpoint Strike', {
-        id: 'structure-2'
+  })
+})
+
+describe('helicopter manual tasks (AH-6J & MH-6J)', () => {
+  test('plans CAS, Ground Attack, CSAR, Air Assault, and Transport for career helicopters', () => {
+    const campaign = createCampaign()
+    const fulda = theatre.airdromeDetails['Fulda']!
+    campaign.coalitions.player = createCoalition('usa-1977', 'Fulda', [
+      {
+        id: 'friendly-1',
+        objectiveId: 'Fulda',
+        targetObjectiveId: 'Vacha',
+        position: { x: fulda.x + 15_000, y: fulda.y + 15_000 },
+        state: 'combat',
+        units: [{ name: 'M1A2', count: 4 }]
+      }
+    ])
+    campaign.coalitions.player.objectiveIds = ['Fulda', 'Alsfeld']
+    campaign.coalitions.opponent.groundGroups = [
+      {
+        id: 'enemy-moving-1',
+        objectiveId: 'Vacha',
+        targetObjectiveId: 'Fulda',
+        position: { x: fulda.x + 25_000, y: fulda.y + 20_000 },
+        state: 'moving',
+        units: [{ name: 'BMP-2', count: 6 }]
+      }
+    ]
+
+    for (const task of ['CAS', 'Ground Attack', 'CSAR', 'Training'] as const) {
+      campaign.coalitions.player.flightGroups = []
+      const fgId = createManualFlightGroup(campaign, 'player', task, {
+        homeBases: new Set(['Fulda']),
+        aircraftType: 'AH-6J'
       })
-    ).toBe(false)
-  })
+      expect(fgId).not.toBeNull()
+      const fg = campaign.coalitions.player.flightGroups.find((g) => g.id === fgId)
+      expect(fg?.task).toBe(task)
+      expect(fg?.aircrafts[0]?.aircraftName).toBe('AH-6J')
+    }
 
-  test('creates CAS for the selected viable ground group', () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0)
-    const campaign = createCampaign()
-
-    createManualFlightGroup(campaign, 'player', 'CAS', { id: 'ground-1' })
-
-    expect(campaign.coalitions.player.flightGroups[0]?.target?.id).toBe('ground-1')
-  })
-
-  test('creates DEAD for the selected emitter and rejects unrelated tasks', () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0)
-    const campaign = createCampaign()
-
-    expect(canCreateManualFlightGroup(campaign, 'player', 'CAS', { id: 'sam-1' })).toBe(false)
-    createManualFlightGroup(campaign, 'player', 'DEAD', { id: 'sam-1' })
-
-    expect(campaign.coalitions.player.flightGroups[0]?.target?.id).toBe('sam-1')
+    for (const task of ['CAS', 'CSAR', 'Air Assault', 'Transport', 'Training'] as const) {
+      campaign.coalitions.player.flightGroups = []
+      const fgId = createManualFlightGroup(campaign, 'player', task, {
+        homeBases: new Set(['Fulda']),
+        aircraftType: 'MH-6J'
+      })
+      expect(fgId).not.toBeNull()
+      const fg = campaign.coalitions.player.flightGroups.find((g) => g.id === fgId)
+      expect(fg?.task).toBe(task)
+      expect(fg?.aircrafts[0]?.aircraftName).toBe('MH-6J')
+    }
   })
 })

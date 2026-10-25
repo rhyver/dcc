@@ -68,6 +68,7 @@ function createCampaign(): Campaign {
     timeMultiplier: 1,
     logs: [],
     scenarioId: 'red-bullet',
+    campaignParams: { supplyMode: 'convoy' },
     coalitions: {
       player: createCoalition('player'),
       opponent: createCoalition('opponent')
@@ -84,7 +85,7 @@ describe('virtual logistics network', () => {
 
     expect(campaign.coalitions.player.supplyNodes?.Kobuleti).toMatchObject({
       max: 10_000,
-      productionRate: 20
+      productionRate: 700
     })
     expect(campaign.coalitions.player.supplyNodes?.['Enguri Dam']).toMatchObject({
       max: 1_000,
@@ -105,40 +106,64 @@ describe('virtual logistics network', () => {
     const supply = campaign.coalitions.opponent.supplyNodes?.['Sukhumi-Babushara']
     expect(supply).toMatchObject({
       max: 10_000,
-      productionRate: 20,
+      productionRate: 700,
       logistics: { hub: true, hubLevel: 2 }
     })
     expect(supply?.current).toBeGreaterThanOrEqual(5_000)
     expect(supply?.fuel?.current).toBeGreaterThan(2_000)
   })
 
-  test('scales production and route transfer by fast-forwarded campaign time', () => {
+  test('the hub loads a convoy; the node only gains supply when it arrives', () => {
     const campaign = createCampaign()
-    campaign.timeMultiplier = 300
-    campaign.coalitions.player.supplyNodes!.Kobuleti!.current = 5_000
-    campaign.coalitions.player.supplyNodes!['Enguri Dam']!.current = 100
+    campaign.timeMultiplier = 600
 
     updateSupply(campaign, 'player', 1_000)
 
-    expect(campaign.coalitions.player.supplyNodes?.Kobuleti?.current).toBeGreaterThan(5_000)
-    expect(campaign.coalitions.player.supplyNodes?.['Enguri Dam']?.current).toBe(1_000)
-  })
+    const convoys = campaign.coalitions.player.supplyConvoys ?? []
+    expect(convoys).toHaveLength(1)
+    expect(convoys[0]).toMatchObject({ kind: 'road', from: 'Kobuleti', to: 'Enguri Dam' })
+    expect(convoys[0]!.cargo.supply).toBeGreaterThan(50)
+    // It forms up on the road outside the airfield, not on the runway.
+    expect(
+      Math.hypot(convoys[0]!.position.x - kobuleti.x, convoys[0]!.position.y - kobuleti.y)
+    ).toBeGreaterThan(2_000)
+    expect(campaign.coalitions.player.supplyNodes?.['Enguri Dam']?.current).toBe(100)
 
-  test('moves supply from a hub to a low owned node over a virtual route', () => {
-    const campaign = createCampaign()
-
-    updateSupply(campaign, 'player')
+    for (
+      let tick = 0;
+      tick < 200 && (campaign.coalitions.player.supplyConvoys ?? []).length > 0;
+      tick += 1
+    ) {
+      updateSupply(campaign, 'player', 1_000)
+    }
 
     const destination = campaign.coalitions.player.supplyNodes?.['Enguri Dam']
     expect(destination?.current).toBeGreaterThan(100)
     expect(destination?.fuel?.current).toBeGreaterThan(45)
-    expect(destination?.logistics?.routes[0]).toMatchObject({
-      from: 'Kobuleti',
-      to: 'Enguri Dam'
-    })
   })
 
-  test('enemy ground interdiction reduces route throughput', () => {
+  test('a convoy driven by a running DCS mission is not moved by the campaign', () => {
+    const campaign = createCampaign()
+    campaign.timeMultiplier = 600
+    updateSupply(campaign, 'player', 1_000)
+    const convoy = campaign.coalitions.player.supplyConvoys![0]!
+    const before = { ...convoy.position }
+
+    updateSupply(campaign, 'player', 1_000, new Set([convoy.id]))
+
+    expect(campaign.coalitions.player.supplyConvoys![0]!.position).toEqual(before)
+  })
+
+  test('one convoy per route per dispatch interval', () => {
+    const campaign = createCampaign()
+
+    updateSupply(campaign, 'player', 1_000)
+    updateSupply(campaign, 'player', 1_000)
+
+    expect(campaign.coalitions.player.supplyConvoys).toHaveLength(1)
+  })
+
+  test('enemy ground interdiction sends a smaller lift by air', () => {
     const clearRoute = createCampaign()
     const interdictedRoute = createCampaign()
     interdictedRoute.coalitions.opponent.groundGroups.push({
@@ -154,14 +179,34 @@ describe('virtual logistics network', () => {
     updateSupply(clearRoute, 'player')
     updateSupply(interdictedRoute, 'player')
 
-    const clearCurrent = clearRoute.coalitions.player.supplyNodes?.['Enguri Dam']?.current ?? 0
-    const interdictedCurrent =
-      interdictedRoute.coalitions.player.supplyNodes?.['Enguri Dam']?.current ?? 0
-    const routeDisruption =
-      interdictedRoute.coalitions.player.supplyNodes?.['Enguri Dam']?.logistics?.routes[0]
-        ?.disruption
+    const clear = clearRoute.coalitions.player.supplyConvoys![0]!
+    const interdicted = interdictedRoute.coalitions.player.supplyConvoys![0]!
+    expect(interdicted.kind).toBe('air')
+    expect(interdicted.cargo.supply).toBeLessThan(clear.cargo.supply)
+  })
 
-    expect(interdictedCurrent).toBeLessThan(clearCurrent)
-    expect(routeDisruption).toBeGreaterThan(0.5)
+  test('a destroyed depot raises interdiction and starves the objective', () => {
+    const clearRoute = createCampaign()
+    const smashedDepot = createCampaign()
+    smashedDepot.coalitions.player.structures.push({
+      id: 'depot-1',
+      type: 'Depot',
+      objectiveId: 'Enguri Dam',
+      position: { ...enguriDam.position },
+      name: 'Depot',
+      resources: 0,
+      buildings: [{ offset: { x: 0, y: 0 }, type: 'Garage B', alive: false }]
+    })
+
+    updateSupply(clearRoute, 'player')
+    updateSupply(smashedDepot, 'player')
+
+    const clearCurrent = clearRoute.coalitions.player.supplyConvoys![0]!.cargo.supply
+    const smashedCurrent = smashedDepot.coalitions.player.supplyConvoys![0]!.cargo.supply
+
+    expect(
+      smashedDepot.coalitions.player.supplyNodes?.['Enguri Dam']?.logistics?.interdiction
+    ).toBeGreaterThanOrEqual(0.6)
+    expect(smashedCurrent).toBeLessThan(clearCurrent)
   })
 })

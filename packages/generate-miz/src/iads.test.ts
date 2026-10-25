@@ -1,4 +1,5 @@
 import { schemas } from '@dcc/contracts'
+import { theatres } from '@dcc/data'
 import { describe, expect, test } from 'vitest'
 import * as z from 'zod'
 
@@ -265,4 +266,13 @@ describe('buildIadsConfig', () => {
     expect(buildIadsConfig(mission, campaign)).toBeNull()
     expect(mission.coalition.red.country?.[0]?.vehicle?.group).toHaveLength(0)
   })
+})
+
+test('Germany IADS does not depend on the optional native GCI network', () => {
+  const campaign = createCampaign()
+  campaign.coalitions.opponent.samGroups = []
+  campaign.coalitions.opponent.ewrGroups = []
+  campaign.campaignParams = { iads: true, gci: false, worldMode: 'bubble' }
+  const germany = theatres.find((theatre) => theatre.name === 'Cold War Germany')!
+  expect(buildIadsConfig(createMission(), campaign, germany)).not.toBeNull()
 })

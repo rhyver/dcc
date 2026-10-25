@@ -1,5 +1,6 @@
 import { schemas } from '@dcc/contracts'
 import {
+  campaignHasFulcrum,
   campaignHasFulcrumClient,
   FULCRUM_AIRCRAFT_NAME,
   GCI_PICTURE_RADAR_TYPES,
@@ -14,6 +15,7 @@ import * as z from 'zod'
 import type { MissionFlightConfig } from './add-flight-groups'
 import { resolveAiSkill } from './ai-skill'
 import { addPersistentEwrGroups } from './iads'
+import type { MissionCullingPlan } from './mission-culling'
 
 // KRU task and vehicle layout ported from Samuelblew/DCC-Project-Germany- at 4281245.
 // Reserve radars are prepared by the campaign's IADS Network, never recreated here.
@@ -32,12 +34,13 @@ export type PlayerGciStation = PlannedGciStation & {
 export function addGciStations(
   mission: Mission,
   campaign: Campaign,
-  theatre: Theatre
+  theatre: Theatre,
+  cullingPlan?: MissionCullingPlan
 ): PlayerGciStation[] {
   const planned = planCampaignGciStations(campaign, theatre)
   const spawned: PlayerGciStation[] = []
   for (const coalition of ['player', 'opponent'] as const) {
-    if (coalition === 'player' && !campaignHasFulcrumClient(campaign)) continue
+    if (coalition === 'player' && !campaignHasFulcrum(campaign)) continue
     const country = mission.coalition[coalition === 'player' ? 'blue' : 'red'].country?.[0]
     if (!country) continue
     const stations = planned[coalition]
@@ -56,8 +59,14 @@ export function addGciStations(
         )
     )
     // Like existing SAMs, keep the network active outside the 10 km ground-culling radius.
-    for (const station of stations)
+    for (const station of stations) {
+      if (
+        campaign.campaignParams?.worldMode !== 'bubble' &&
+        cullingPlan?.getSamMode(station.id, station.position, GCI_RANGE_METERS) === 'omit'
+      )
+        continue
       spawned.push(spawnGciStation(mission, country, campaign, station))
+    }
   }
   return spawned
 }
@@ -212,3 +221,25 @@ function nextId(mission: Mission) {
 function distance(left: { x: number; y: number }, right: { x: number; y: number }) {
   return Math.hypot(left.x - right.x, left.y - right.y)
 }
+
+export { campaignHasFulcrumClient }
+export { GCI_RADAR_LINK_METERS, GCI_STATION_TYPE }
+export const GCI_COMPATIBLE_RADAR_TYPES = GCI_PICTURE_RADAR_TYPES
+
+export const addPlayerGciStations = (
+  mission: Mission,
+  campaign: Campaign,
+  theatre: Theatre,
+  cullingPlan?: MissionCullingPlan,
+  options: { enabled?: boolean } = {}
+) => (options.enabled === false ? [] : addGciStations(mission, campaign, theatre, cullingPlan))
+export const addPlayerGciStation = (
+  mission: Mission,
+  campaign: Campaign,
+  theatre: Theatre,
+  options: { enabled?: boolean } = {}
+) => addPlayerGciStations(mission, campaign, theatre, undefined, options)[0] ?? null
+
+export { FULCRUM_AIRCRAFT_NAME, GCI_RANGE_METERS }
+export { gciPictureAnchors } from './gci-anchors'
+export { GCI_CHANNEL } from '@dcc/data'

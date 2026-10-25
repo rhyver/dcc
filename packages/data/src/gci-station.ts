@@ -45,28 +45,26 @@ export function gciStationId(coalition: Coalition, channel: number) {
 
 export function campaignHasFulcrumClient(campaign: Campaign) {
   return campaign.coalitions.player.flightGroups.some((group) =>
-    group.aircrafts.some(
+    (group.aircrafts ?? []).some(
       (aircraft) => aircraft.client && aircraft.aircraftName === FULCRUM_AIRCRAFT_NAME
     )
   )
 }
 
 export function isNativeGciEnabled(campaign: Campaign) {
-  return campaignHasFulcrumClient(campaign) && campaign.campaignParams?.gci !== false
+  return campaignHasFulcrum(campaign) && campaignGciEnabled(campaign)
 }
 
 export function planCampaignGciStations(campaign: Campaign, theatre: Theatre) {
-  if (!isNativeGciEnabled(campaign)) return { player: [], opponent: [] }
-  const homeBase = campaign.coalitions.player.flightGroups.find((group) =>
-    group.aircrafts.some(
-      (aircraft) => aircraft.client && aircraft.aircraftName === FULCRUM_AIRCRAFT_NAME
-    )
-  )?.homeBase
+  if (!campaignGciEnabled(campaign)) return { player: [], opponent: [] }
+  const homeBase = playerGciHomeBase(campaign)
   return {
-    player: planGciStationsForAirdromes(theatre, campaign.coalitions.player.airdromeNames, {
-      coalition: 'player',
-      preferredAirdrome: homeBase
-    }),
+    player: campaignShowsPlayerGci(campaign)
+      ? planGciStationsForAirdromes(theatre, campaign.coalitions.player.airdromeNames, {
+          coalition: 'player',
+          preferredAirdrome: homeBase
+        })
+      : [],
     opponent: planGciStationsForAirdromes(theatre, campaign.coalitions.opponent.airdromeNames, {
       coalition: 'opponent',
       channelOffset: GCI_OPPONENT_CHANNEL_OFFSET
@@ -154,3 +152,55 @@ function countCovered(site: AirdromeSite, uncovered: Set<AirdromeSite>) {
 function distance(left: { x: number; y: number }, right: { x: number; y: number }) {
   return Math.hypot(left.x - right.x, left.y - right.y)
 }
+
+export function campaignGciEnabled(campaign: Campaign) {
+  return campaign.campaignParams?.gci !== false
+}
+
+export function campaignHasFulcrum(campaign: Campaign) {
+  const hasClient = campaign.coalitions.player.flightGroups.some((flightGroup) =>
+    (flightGroup.aircrafts ?? []).some(
+      (aircraft) => aircraft.client && aircraft.aircraftName === FULCRUM_AIRCRAFT_NAME
+    )
+  )
+  if (hasClient) return true
+  return (
+    campaign.career?.airframes.some(
+      (airframe) =>
+        airframe.aircraftName === FULCRUM_AIRCRAFT_NAME && airframe.status !== 'destroyed'
+    ) === true
+  )
+}
+
+/** Friendly KRU when GCI is on and the player has a Fulcrum. */
+export function campaignShowsPlayerGci(campaign: Campaign) {
+  return campaignGciEnabled(campaign) && campaignHasFulcrum(campaign)
+}
+
+/** Enemy GCI when the toggle is on: NATO if the player is red, Warsaw Pact if blue. */
+export function campaignShowsOpponentGci(campaign: Campaign) {
+  return campaignGciEnabled(campaign)
+}
+
+export function playerGciHomeBase(campaign: Campaign): string | undefined {
+  const fulcrum = campaign.coalitions.player.flightGroups.find((flightGroup) =>
+    (flightGroup.aircrafts ?? []).some(
+      (aircraft) => aircraft.client && aircraft.aircraftName === FULCRUM_AIRCRAFT_NAME
+    )
+  )
+  if (fulcrum) return fulcrum.homeBase
+  return campaign.career?.airframes.find(
+    (airframe) => airframe.aircraftName === FULCRUM_AIRCRAFT_NAME && airframe.status !== 'destroyed'
+  )?.location
+}
+
+export function playerGciStationPosition(
+  campaign: Campaign,
+  theatre: Theatre
+): { x: number; y: number } | null {
+  return planCampaignGciStations(campaign, theatre).player[0]?.position ?? null
+}
+
+export const GCI_CHANNEL = 1
+export const GCI_MAX_CHANNELS = 20
+export const GCI_STATION_GROUP_NAME = 'GCI-KRU-1'

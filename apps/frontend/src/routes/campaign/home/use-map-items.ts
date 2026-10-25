@@ -3,14 +3,26 @@ import { useSelector } from '@xstate/store/react'
 import { useMemo } from 'react'
 import * as z from 'zod'
 import { schemas } from '@dcc/contracts'
-import { isSamOperational, samTemplates } from '@dcc/data'
+import {
+  germanyIadsControllingCoalition,
+  germanyIadsOwnersFromObjectives,
+  getGermanyIadsSites,
+  getSamSitePosition,
+  isGermanyIadsSamDestroyed,
+  isGermanyIadsTheatre,
+  livingGermanyIadsSite,
+  isSamOperational,
+  samTemplates
+} from '@dcc/data'
 import { useQuery } from '@tanstack/react-query'
 import { orpc } from '@/lib/orpc'
 import * as turf from '@turf/turf'
 import { tryDcsPositionToLngLat } from '@/logic/dcs-coordinates'
 import { hasFlightGroupTakenOff } from '@/logic/entities/flight-status'
 import { getGroundGroupSpawnCost } from '@/logic/systems/spawn/ground-group-costs'
+import { isFogOfWarEnabled } from '@/logic/systems/intel'
 import { createEwrMapItems } from './ewr-map-items'
+import { createGciMapItems } from './gci-map-items'
 import { createNavalGroupMapItems } from './naval-map-items'
 
 export type ObjectiveMarker = {
@@ -18,10 +30,20 @@ export type ObjectiveMarker = {
   name: string
   coalition: z.infer<typeof schemas.coalition>
   isGoal?: boolean
+  labeled?: boolean
   position: {
     lng: number
     lat: number
   }
+}
+
+/** A sighting older than this is drawn faded, with its age. */
+const STALE_CONTACT_MS = 15 * 60_000
+
+function formatAge(ms: number) {
+  const minutes = Math.round(ms / 60_000)
+  if (minutes < 90) return `${minutes} min`
+  return `${Math.round(minutes / 60)} h`
 }
 
 export function useMapItems(
@@ -50,6 +72,16 @@ export function useMapItems(
   const theatre = theatreQuery.data
   const scenarioGoal = scenarioQuery.data?.goal
   const campaignTime = useSelector(activeStore, (state) => state.context.time)
+  const campaignEra = useSelector(activeStore, (state) =>
+    state.context.escalation?.enabled
+      ? (state.context.escalation.stage ?? state.context.era)
+      : state.context.era
+  )
+  const germanyIadsDeadUnits = useSelector(
+    activeStore,
+    (state) => state.context.germanyIadsDeadUnits
+  )
+  const campaign = useSelector(activeStore, (state) => state.context)
 
   return useMemo(() => {
     if (theatre == null) {
@@ -61,6 +93,18 @@ export function useMapItems(
       }
     }
     const mapItems: z.infer<typeof schemas.MapItem>[] = []
+    // Fog of war: enemy units that move show only once seen, at the position they were seen.
+    const fogOfWar = isFogOfWarEnabled(campaign)
+    const intel = playerCoalition.intel ?? {}
+    const seen = <T extends { id: string; position: { x: number; y: number } }>(
+      entities: readonly T[]
+    ): T[] => {
+      if (!fogOfWar) return [...entities]
+      return entities.flatMap((entity) => {
+        const contact = intel[entity.id]
+        return contact ? [{ ...entity, position: contact.position }] : []
+      })
+    }
     for (const airdromeName of playerCoalition.airdromeNames) {
       const airdrome = theatre.airdromeDetails[airdromeName]
       if (airdrome == null) continue
@@ -176,7 +220,7 @@ export function useMapItems(
           type: 'Structure',
           objectiveId: structure.objectiveId,
           structureType: structureTypeResult.data,
-          name: structure.type,
+          name: structure.objectiveId,
           coalition,
           position: latLng,
           resources: totalResources,
@@ -255,11 +299,10 @@ export function useMapItems(
         const samTemplate = samTemplates[samGroup.type]
         if (samTemplate == null) continue
 
-        const latLng = tryDcsPositionToLngLat(
-          theatre.name,
-          objective.position.x,
-          objective.position.y
-        )
+        const samPosition = getSamSitePosition(theatre, samGroup.objectiveId)
+        if (!samPosition) continue
+
+        const latLng = tryDcsPositionToLngLat(theatre.name, samPosition.x, samPosition.y)
         if (!latLng) continue
 
         mapItems.push({
@@ -294,6 +337,35 @@ export function useMapItems(
           flightplan: group.flightplan,
           coalition,
           position: latLng
+        })
+      }
+    }
+
+    const addConvoyMarkers = (
+      convoys: NonNullable<typeof playerCoalition.supplyConvoys>,
+      coalition: z.infer<typeof schemas.coalition>
+    ) => {
+      for (const convoy of convoys) {
+        const position = tryDcsPositionToLngLat(theatre.name, convoy.position.x, convoy.position.y)
+        if (!position) continue
+        const path = [convoy.position, ...convoy.path.slice(convoy.nextPoint)].flatMap((point) => {
+          const lngLat = tryDcsPositionToLngLat(theatre.name, point.x, point.y)
+          return lngLat ? [lngLat] : []
+        })
+        mapItems.push({
+          id: convoy.id,
+          type: 'Convoy',
+          name: `${convoy.kind === 'air' ? 'Supply lift' : 'Supply convoy'} to ${convoy.to}`,
+          kind: convoy.kind,
+          from: convoy.from,
+          to: convoy.to,
+          vehicles: convoy.vehicles,
+          cargo: Math.round(
+            convoy.cargo.supply + convoy.cargo.fuel + convoy.cargo.munitions + convoy.cargo.repair
+          ),
+          path,
+          coalition,
+          position
         })
       }
     }
@@ -334,24 +406,126 @@ export function useMapItems(
       const objective = objectivesByName.get(objectiveId)
       if (objective != null) opponentObjectives.push(objective.position)
     }
+    for (const [coalition, objectiveIds] of [
+      ['player', playerCoalition.objectiveIds ?? []],
+      ['opponent', opponentCoalition.objectiveIds ?? []]
+    ] as const) {
+      for (const objectiveId of objectiveIds) {
+        const objective = objectivesByName.get(objectiveId)
+        if (objective?.type !== 'Town') continue
+        const position = tryDcsPositionToLngLat(
+          theatre.name,
+          objective.position.x,
+          objective.position.y
+        )
+        if (!position) continue
+        objectiveMarkers.push({
+          id: `town-${objectiveId}`,
+          name: objective.name,
+          coalition,
+          position
+        })
+      }
+    }
     addStructureMarkers(playerCoalition.structures ?? [], 'player')
     addStructureMarkers(opponentCoalition.structures ?? [], 'opponent')
     addGroundGroupMarkers(playerCoalition.groundGroups ?? [], 'player')
-    addGroundGroupMarkers(opponentCoalition.groundGroups ?? [], 'opponent')
-    addSamMarkers(playerCoalition.samGroups ?? [], 'player')
-    addSamMarkers(opponentCoalition.samGroups ?? [], 'opponent')
+    addGroundGroupMarkers(seen(opponentCoalition.groundGroups ?? []), 'opponent')
+    if (!isGermanyIadsTheatre(theatre.name)) {
+      addSamMarkers(playerCoalition.samGroups ?? [], 'player')
+      addSamMarkers(opponentCoalition.samGroups ?? [], 'opponent')
+    }
     mapItems.push(
       ...createEwrMapItems(playerCoalition.ewrGroups ?? [], 'player', theatre.name),
-      ...createEwrMapItems(opponentCoalition.ewrGroups ?? [], 'opponent', theatre.name)
+      ...createEwrMapItems(opponentCoalition.ewrGroups ?? [], 'opponent', theatre.name),
+      ...createGciMapItems(campaign, theatre)
     )
+    if (isGermanyIadsTheatre(theatre.name)) {
+      const iadsOwners = germanyIadsOwnersFromObjectives(
+        theatre.objectives,
+        playerCoalition.objectiveIds ?? [],
+        opponentCoalition.objectiveIds ?? []
+      )
+      for (const site of getGermanyIadsSites(campaignEra)) {
+        if (site.kind === 'support' || site.kind === 'airbase') continue
+        const position = tryDcsPositionToLngLat(theatre.name, site.x, site.y)
+        if (!position) continue
+        const coalition = germanyIadsControllingCoalition(site, iadsOwners)
+        if (site.kind === 'sam' || site.kind === 'aaa') {
+          if (isGermanyIadsSamDestroyed(site, germanyIadsDeadUnits)) continue
+          mapItems.push({
+            id: site.id,
+            type: 'SAM',
+            objectiveId: site.objectiveId,
+            name: site.id,
+            coalition,
+            position,
+            range: site.range ?? 0,
+            active: true
+          })
+          continue
+        }
+        if (site.kind === 'ewr') {
+          if (!livingGermanyIadsSite(site, germanyIadsDeadUnits)) continue
+          mapItems.push({
+            id: site.id,
+            type: 'EWR',
+            objectiveId: site.objectiveId,
+            name: site.units[0]?.type ?? site.id,
+            coalition,
+            position,
+            active: true
+          })
+          continue
+        }
+        mapItems.push({
+          id: site.id,
+          type: 'Structure',
+          objectiveId: site.objectiveId,
+          name: site.id,
+          structureType: 'Command Center',
+          coalition,
+          position
+        })
+      }
+    }
     mapItems.push(
       ...createNavalGroupMapItems(playerCoalition.navalGroups ?? [], 'player', theatre.name),
-      ...createNavalGroupMapItems(opponentCoalition.navalGroups ?? [], 'opponent', theatre.name)
+      ...createNavalGroupMapItems(
+        seen(opponentCoalition.navalGroups ?? []),
+        'opponent',
+        theatre.name
+      )
     )
     addFlightGroupMarkers(playerCoalition.flightGroups ?? [], 'player')
-    addFlightGroupMarkers(opponentCoalition.flightGroups ?? [], 'opponent')
+    addFlightGroupMarkers(
+      // A radar track gives position, not the route or the target.
+      seen(opponentCoalition.flightGroups ?? []).map((group) =>
+        fogOfWar ? { ...group, flightplan: { ...group.flightplan, waypoints: [] } } : group
+      ),
+      'opponent'
+    )
     addDownedPilotMarkers(playerCoalition.downedPilots ?? [], 'player')
     addDownedPilotMarkers(opponentCoalition.downedPilots ?? [], 'opponent')
+    addConvoyMarkers(playerCoalition.supplyConvoys ?? [], 'player')
+    addConvoyMarkers(
+      // A sighted convoy shows where it was, not where it is heading.
+      seen(opponentCoalition.supplyConvoys ?? []).map((convoy) =>
+        fogOfWar ? { ...convoy, path: [], nextPoint: 0 } : convoy
+      ),
+      'opponent'
+    )
+    if (fogOfWar) {
+      for (const item of mapItems) {
+        if (item.coalition !== 'opponent') continue
+        const contact = intel[item.id]
+        if (!contact || contact.kind === 'air') continue
+        const ageMs = campaignTime.getTime() - contact.seenAt.getTime()
+        if (ageMs < STALE_CONTACT_MS) continue
+        item.lastSeenAt = contact.seenAt
+        item.name = `${item.name} · seen ${formatAge(ageMs)} ago`
+      }
+    }
 
     let frontline: GeoJSON.FeatureCollection<GeoJSON.LineString> | null = null
 
@@ -466,7 +640,10 @@ export function useMapItems(
     scenarioGoal,
     theatre,
     campaignTime,
+    campaignEra,
+    germanyIadsDeadUnits,
     options.showGoalMarkers,
-    options.showObjectiveMarkers
+    options.showObjectiveMarkers,
+    campaign
   ])
 }

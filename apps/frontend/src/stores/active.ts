@@ -1,3 +1,4 @@
+import { setCampaignSupplyMode } from '@/logic/systems/update-supply'
 import { schemas } from '@dcc/contracts'
 import {
   ensurePersistentGciEwrs,
@@ -7,16 +8,43 @@ import {
   migrateFalklandsSanCarlosFarp,
   migrateLegacyFalklandsNavalStarts
 } from '@dcc/campaign'
-import { aircrafts as aircraftDefinitions, scenarios, theatres } from '@dcc/data'
+import {
+  aircrafts as aircraftDefinitions,
+  getCareerAircraft,
+  scenarios,
+  theatres,
+  type CareerAircraft,
+  type CareerPilotSkill
+} from '@dcc/data'
 import { createStore } from '@xstate/store'
 import { produce } from 'immer'
 import * as z from 'zod'
 
 import {
-  createManualFlightGroup,
-  type ManualFlightTarget
-} from '@/logic/systems/spawn/manual-flight-group'
+  createDirectedAttack,
+  type DirectedAttackTarget
+} from '@/logic/systems/spawn/directed-attack'
 import { hasFlightGroupTakenOff } from '@/logic/entities/flight-status'
+import {
+  abortCareerSortie,
+  buyAirframe,
+  buyWeapon,
+  claimCareerMission,
+  deleteCareerMission,
+  deleteCareerPreset,
+  getCareerAircraftTypes,
+  hirePilot,
+  launchCareerSortie,
+  overhaulAirframe,
+  releaseBareCareerSlots,
+  repairAirframe,
+  saveCareerPreset,
+  sellAirframe,
+  setCareerRadioPlan,
+  type SortiePlan
+} from '@/logic/career/career'
+import { createManualFlightGroup } from '@/logic/systems/spawn/manual-flight-group'
+import { type ManualFlightTarget } from '@/logic/systems/spawn/manual-flight-group'
 import {
   applyFlightGroupClientCount,
   removeUnusedClientAircraft
@@ -84,7 +112,9 @@ const initialState: z.infer<typeof schemas.campaign.campaign> = {
         Refueling: [],
         RescueHelo: [],
         AFAC: [],
-        'Antiship Strike': []
+        'Antiship Strike': [],
+        Training: [],
+        ECM: []
       },
       structures: [],
       samGroups: [],
@@ -127,7 +157,9 @@ const initialState: z.infer<typeof schemas.campaign.campaign> = {
         Refueling: [],
         RescueHelo: [],
         AFAC: [],
-        'Antiship Strike': []
+        'Antiship Strike': [],
+        Training: [],
+        ECM: []
       },
       structures: [],
       samGroups: [],
@@ -155,7 +187,7 @@ function isAircraftTaskCompatible(
     (aircraft) =>
       aircraft.name === aircraftType &&
       (options.includeAiOnly === true || aircraft.controllable) &&
-      aircraft.availableTasks.includes(task)
+      schemas.aircraftSupportsTask(aircraft.availableTasks, task)
   )
 }
 
@@ -181,11 +213,48 @@ function getTaskCompatibleAircraftTypes(
 function repairMissingDeadAircraftTypes(campaign: Campaign): Campaign {
   return produce(campaign, (draft) => {
     for (const coalition of [draft.coalitions.player, draft.coalitions.opponent]) {
-      if ((coalition.aircraftTypes.DEAD ?? []).length > 0) continue
+      if ((coalition.aircraftTypes.DEAD ?? []).length === 0) {
+        const deadAircraftTypes = getTaskCompatibleAircraftTypes(coalition.aircraftTypes, 'DEAD')
+        if (deadAircraftTypes.length > 0) {
+          coalition.aircraftTypes.DEAD = deadAircraftTypes
+        }
+      }
 
-      const deadAircraftTypes = getTaskCompatibleAircraftTypes(coalition.aircraftTypes, 'DEAD')
-      if (deadAircraftTypes.length > 0) {
-        coalition.aircraftTypes.DEAD = deadAircraftTypes
+      const existingTypes = new Set<string>([
+        ...Object.values(coalition.aircraftTypes).flat(),
+        ...coalition.flightGroups.flatMap((group) =>
+          group.aircrafts.map((aircraft) => aircraft.aircraftName)
+        ),
+        ...(coalition === draft.coalitions.player && draft.career
+          ? [
+              draft.career.preferredAircraft,
+              ...(draft.career.airframes ?? []).map((entry) => entry.aircraftName)
+            ]
+          : [])
+      ])
+      if (existingTypes.has('AH-64D_BLK_II')) {
+        for (const task of ['CAS', 'Ground Attack', 'Pinpoint Strike', 'DEAD', 'CSAR'] as const) {
+          const list = coalition.aircraftTypes[task] ?? []
+          if (!list.includes('AH-64D_BLK_II')) {
+            coalition.aircraftTypes[task] = [...list, 'AH-64D_BLK_II']
+          }
+        }
+      }
+      if (existingTypes.has('AH-6J')) {
+        for (const task of ['CAS', 'Ground Attack', 'Pinpoint Strike', 'DEAD', 'CSAR'] as const) {
+          const list = coalition.aircraftTypes[task] ?? []
+          if (!list.includes('AH-6J')) {
+            coalition.aircraftTypes[task] = [...list, 'AH-6J']
+          }
+        }
+      }
+      if (existingTypes.has('MH-6J')) {
+        for (const task of ['Transport', 'Air Assault', 'CSAR', 'CAS'] as const) {
+          const list = coalition.aircraftTypes[task] ?? []
+          if (!list.includes('MH-6J')) {
+            coalition.aircraftTypes[task] = [...list, 'MH-6J']
+          }
+        }
       }
     }
   })
@@ -363,8 +432,14 @@ export function removeEmptyGroundGroups(campaign: Campaign): Campaign {
   })
 }
 
+function campaignTheatre(campaign: Campaign) {
+  const scenario = scenarios.find((entry) => entry.id === campaign.scenarioId)
+  return scenario ? theatres.find((entry) => entry.name === scenario.theatreName) : undefined
+}
+
 function migrateLoadedCampaign(campaign: Campaign): Campaign {
   return produce(campaign, (draft) => {
+    releaseBareCareerSlots(draft)
     migrateLegacyFalklandsNavalStarts(draft)
     ensureSupercarriersForFlightGroups(draft, (aircraftName) =>
       Object.values(aircraftDefinitions).find((aircraft) => aircraft.name === aircraftName)
@@ -401,6 +476,64 @@ export function resetFlightGroupClientSelections(campaign: Campaign) {
       }
     }
   })
+}
+
+/**
+ * In career mode new flights use an owned aircraft type, from airfields where one of that type is
+ * ready. The type defaults to the one the career screens open on.
+ */
+export function getCareerFlightConstraints(campaign: Campaign, aircraftType?: string) {
+  const career = campaign.career
+  if (!career) return undefined
+  const type = schemas.dcs.aircraftName.safeParse(aircraftType).data ?? career.preferredAircraft
+  const homeBases = new Set(
+    career.airframes
+      .filter((airframe) => airframe.status === 'ready' && airframe.aircraftName === type)
+      .map((airframe) => airframe.location)
+  )
+  return { homeBases, aircraftType: type }
+}
+
+function resetClientSlots(draft: Campaign) {
+  for (const flightGroup of draft.coalitions.player.flightGroups) {
+    for (const aircraft of flightGroup.aircrafts) aircraft.client = false
+  }
+}
+
+/** Flights of the career's aircraft types are crewed only through a sortie, never a bare slot. */
+export function isCareerCrewedOnly(campaign: Campaign, group: FlightGroup) {
+  const career = campaign.career
+  if (!career) return false
+  const careerTypes = getCareerAircraftTypes(career)
+  return (
+    group.careerMission === true ||
+    group.aircrafts.some((aircraft) => careerTypes.has(aircraft.aircraftName))
+  )
+}
+
+function airframeType(campaign: Campaign, airframeId: string) {
+  return campaign.career?.airframes.find((airframe) => airframe.id === airframeId)?.aircraftName
+}
+
+/**
+ * Runs a career action inside an immer draft; actions that fail leave the campaign unchanged. The
+ * action works on `aircraftName`, or on the type the career screens open on.
+ */
+function withCareer(
+  context: Campaign,
+  action: (draft: Campaign, aircraft: CareerAircraft) => { ok: boolean; reason?: string },
+  aircraftName?: string
+) {
+  if (!context.career) return context
+  const aircraft = getCareerAircraft(aircraftName ?? context.career.preferredAircraft)
+  if (!aircraft) return context
+  let succeeded = false
+  const next = produce(context, (draft) => {
+    const result = action(draft, aircraft)
+    succeeded = result.ok
+    if (!result.ok) console.warn('Career action refused:', result.reason)
+  })
+  return succeeded ? next : context
 }
 
 export const activeStore = createStore({
@@ -442,6 +575,15 @@ export const activeStore = createStore({
         }
         draft.campaignParams.aiWingmanSpawn = aiWingmanSpawn
       }),
+    setSupplyMode: (context, { supplyMode }: { supplyMode: 'virtual' | 'convoy' }) =>
+      produce(context, (draft) => setCampaignSupplyMode(draft, supplyMode)),
+    setWorldMode: (context, { worldMode }: { worldMode: 'corridor' | 'bubble' }) =>
+      produce(context, (draft) => {
+        if (!draft.campaignParams) {
+          draft.campaignParams = {}
+        }
+        draft.campaignParams.worldMode = worldMode
+      }),
     setCulling: (context, { culling }: { culling: boolean }) =>
       produce(context, (draft) => {
         if (!draft.campaignParams) {
@@ -471,11 +613,39 @@ export const activeStore = createStore({
         draft.campaignParams ??= {}
         draft.campaignParams.dcsCheats = { ...draft.campaignParams.dcsCheats, ...dcsCheats }
       }),
+    prepareMissionExport: (context) =>
+      produce(context, (draft) => {
+        draft.activeSortieId = crypto.randomUUID()
+        draft.activeSortieStartedAt = new Date(draft.time)
+        const theatre = campaignTheatre(draft)
+        if (theatre) ensurePersistentGciEwrs(draft, theatre)
+      }),
     prepareGciNetwork: (context) =>
       produce(context, (draft) => {
         const scenario = scenarios.find((entry) => entry.id === draft.scenarioId)
         const theatre = theatres.find((entry) => entry.name === scenario?.theatreName)
         if (theatre) ensurePersistentGciEwrs(draft, theatre)
+      }),
+    setCullingRadius: (context, { meters }: { meters: number }) =>
+      produce(context, (draft) => {
+        if (!draft.campaignParams) {
+          draft.campaignParams = {}
+        }
+        draft.campaignParams.cullingRadius = meters
+      }),
+    setCullingAircraftRadius: (context, { meters }: { meters: number }) =>
+      produce(context, (draft) => {
+        if (!draft.campaignParams) {
+          draft.campaignParams = {}
+        }
+        draft.campaignParams.cullingAircraftRadius = meters
+      }),
+    setCullingSamRadius: (context, { meters }: { meters: number }) =>
+      produce(context, (draft) => {
+        if (!draft.campaignParams) {
+          draft.campaignParams = {}
+        }
+        draft.campaignParams.cullingSamRadius = meters
       }),
     setEwr: (context, { ewr }: { ewr: boolean }) =>
       produce(context, (draft) => {
@@ -488,6 +658,32 @@ export const activeStore = createStore({
       produce(context, (draft) => {
         draft.campaignParams ??= {}
         draft.campaignParams.gci = gci
+      }),
+    setImmersion: (
+      context,
+      { settings }: { settings: NonNullable<NonNullable<Campaign['campaignParams']>['immersion']> }
+    ) =>
+      produce(context, (draft) => {
+        draft.campaignParams ??= {}
+        draft.campaignParams.immersion = { ...draft.campaignParams.immersion, ...settings }
+      }),
+    setPriorities: (context, { priorities }: { priorities: NonNullable<Campaign['priorities']> }) =>
+      produce(context, (draft) => {
+        draft.priorities = priorities
+      }),
+    /** A package support request, already applied to a copy of the campaign. */
+    packageSupportAdded: (_, { campaign }: { campaign: Campaign }) => campaign,
+    setFogOfWar: (context, { fogOfWar }: { fogOfWar: boolean }) =>
+      produce(context, (draft) => {
+        draft.campaignParams ??= {}
+        draft.campaignParams.fogOfWar = fogOfWar
+      }),
+    setAirActivity: (context, { airActivity }: { airActivity: number }) =>
+      produce(context, (draft) => {
+        if (!draft.campaignParams) {
+          draft.campaignParams = {}
+        }
+        draft.campaignParams.airActivity = airActivity
       }),
     setIads: (context, { iads }: { iads: boolean }) =>
       produce(context, (draft) => {
@@ -569,6 +765,29 @@ export const activeStore = createStore({
         if (!group || !waypoint || waypoint.type !== 'Nav') return
         group.flightplan.waypoints.splice(index, 1)
       }),
+    setDcsCheat: (
+      context,
+      {
+        key,
+        value
+      }: {
+        key: keyof NonNullable<NonNullable<Campaign['campaignParams']>['dcsCheats']>
+        value: boolean | NonNullable<NonNullable<Campaign['campaignParams']>['dcsCheats']>['labels']
+      }
+    ) =>
+      produce(context, (draft) => {
+        if (!draft.campaignParams) {
+          draft.campaignParams = {}
+        }
+        draft.campaignParams.dcsCheats ??= {}
+        if (key === 'labels') {
+          draft.campaignParams.dcsCheats.labels =
+            value === 'full' || value === 'abbreviated' || value === 'dot' ? value : 'none'
+          return
+        }
+        const flag = key
+        draft.campaignParams.dcsCheats[flag] = value === true
+      }),
     tick: (
       context,
       { delta: _delta, logic }: { delta: number; logic: (draft: typeof context) => void }
@@ -590,20 +809,152 @@ export const activeStore = createStore({
       produce(context, (draft) => {
         draft.logs = []
       }),
-    clearFlightGroupClientSelections: (context) => resetFlightGroupClientSelections(context),
+    clearFlightGroupClientSelections: (context) =>
+      resetFlightGroupClientSelections(
+        context.career?.sortie ? produce(context, (draft) => abortCareerSortie(draft)) : context
+      ),
+    careerBuyAirframe: (
+      context,
+      { condition, aircraftName }: { condition: 'new' | 'used'; aircraftName?: string }
+    ) =>
+      withCareer(
+        context,
+        (draft, aircraft) => {
+          const theatre = campaignTheatre(draft)
+          if (!theatre) return { ok: false, reason: 'Unknown theatre' }
+          return buyAirframe(draft, theatre, aircraft, condition)
+        },
+        aircraftName
+      ),
+    careerSellAirframe: (context, { airframeId }: { airframeId: string }) =>
+      withCareer(
+        context,
+        (draft, aircraft) => sellAirframe(draft.career!, aircraft, airframeId, draft.time),
+        airframeType(context, airframeId)
+      ),
+    careerRepair: (context, { airframeId }: { airframeId: string }) =>
+      withCareer(
+        context,
+        (draft, aircraft) => repairAirframe(draft.career!, aircraft, airframeId, draft.time),
+        airframeType(context, airframeId)
+      ),
+    careerOverhaul: (context, { airframeId }: { airframeId: string }) =>
+      withCareer(
+        context,
+        (draft, aircraft) => overhaulAirframe(draft.career!, aircraft, airframeId, draft.time),
+        airframeType(context, airframeId)
+      ),
+    careerHirePilot: (context, { skill }: { skill: CareerPilotSkill }) =>
+      withCareer(context, (draft) => hirePilot(draft.career!, skill, draft.time)),
+    careerBuyWeapon: (
+      context,
+      { weaponId, count, aircraftName }: { weaponId: string; count: number; aircraftName?: string }
+    ) =>
+      withCareer(
+        context,
+        (draft, aircraft) => buyWeapon(draft.career!, aircraft, weaponId, count, draft.time),
+        aircraftName
+      ),
+    careerLaunchSortie: (context, { plan }: { plan: SortiePlan }) =>
+      withCareer(context, (draft) => {
+        const group = draft.coalitions.player.flightGroups.find((g) => g.id === plan.flightGroupId)
+        // Crewing a new sortie stands the previous one down and returns its stores.
+        if (draft.career?.sortie) {
+          abortCareerSortie(draft)
+          resetClientSlots(draft)
+        }
+        if (group && !group.flightplan.originalStartTime) {
+          group.flightplan.originalStartTime = group.flightplan.startTime
+        }
+        const result = launchCareerSortie(draft, plan)
+        if (result.ok) syncPackageTimingForClientGroups(draft)
+        return result
+      }),
+    careerSavePreset: (
+      context,
+      {
+        preset,
+        aircraftName
+      }: {
+        preset: { id?: string; name: string; pylons: Array<{ num: number; CLSID: string }> }
+        aircraftName?: string
+      }
+    ) =>
+      withCareer(
+        context,
+        (draft, aircraft) => saveCareerPreset(draft.career!, aircraft, preset),
+        aircraftName
+      ),
+    careerDeletePreset: (context, { presetId }: { presetId: string }) =>
+      withCareer(context, (draft) => deleteCareerPreset(draft.career!, presetId)),
+    careerSetRadio: (
+      context,
+      { plan, aircraftName }: { plan: z.infer<typeof schemas.radioPlan>; aircraftName?: string }
+    ) =>
+      withCareer(
+        context,
+        (draft, aircraft) => setCareerRadioPlan(draft.career!, aircraft, plan),
+        aircraftName
+      ),
+    careerDeleteMission: (context, { flightGroupId }: { flightGroupId: string }) =>
+      withCareer(context, (draft) => deleteCareerMission(draft, flightGroupId)),
+    careerAbortSortie: (context) =>
+      produce(context, (draft) => {
+        abortCareerSortie(draft)
+      }),
     createManualPlayerFlightGroup: (
       context,
-      { task, target }: { task: z.infer<typeof schemas.task>; target?: ManualFlightTarget }
+      {
+        task,
+        homeBase,
+        aircraftType,
+        target
+      }: {
+        task: z.infer<typeof schemas.task>
+        homeBase?: string
+        aircraftType?: string
+        target?: ManualFlightTarget
+      }
     ) =>
       produce(context, (draft) => {
-        createManualFlightGroup(draft, 'player', task, target)
+        const constraints = getCareerFlightConstraints(draft, aircraftType)
+        const flightGroupId = createManualFlightGroup(draft, 'player', task, {
+          ...constraints,
+          ...(homeBase ? { homeBases: new Set([homeBase]) } : {}),
+          target
+        })
+        if (flightGroupId && draft.career) claimCareerMission(draft, flightGroupId)
+      }),
+
+    createDirectedAttack: (context, { target }: { target: DirectedAttackTarget }) =>
+      produce(context, (draft) => {
+        const flightGroupId = createDirectedAttack(draft, target)
+        if (flightGroupId && draft.career) claimCareerMission(draft, flightGroupId)
+      }),
+
+    setPlayerParkingStand: (
+      context,
+      { flightGroupId, parkingStandId }: { flightGroupId: string; parkingStandId?: string }
+    ) =>
+      produce(context, (draft) => {
+        const group = draft.coalitions.player.flightGroups.find(
+          (entry) => entry.id === flightGroupId
+        )
+        if (!group) return
+        if (parkingStandId) group.parkingStandId = parkingStandId
+        else delete group.parkingStandId
       }),
 
     setFlightGroupClientCount: (
       context,
       { flightGroupId, count }: { flightGroupId: string; count: number }
-    ) =>
-      produce(context, (draft) => {
+    ) => {
+      // Career aircraft are only flown through a sortie (the Ops dialog), which arms them from stock.
+      const target = context.coalitions.player.flightGroups.find((g) => g.id === flightGroupId)
+      if (count > 0 && target && isCareerCrewedOnly(context, target)) return context
+      return produce(context, (draft) => {
+        // Career flights are crewed through a sortie; changing the slots cancels it.
+        if (draft.career?.sortie) abortCareerSortie(draft)
         const coalitions = [draft.coalitions.player, draft.coalitions.opponent]
 
         for (const coalition of coalitions) {
@@ -625,13 +976,23 @@ export const activeStore = createStore({
         }
 
         syncPackageTimingForClientGroups(draft)
-      }),
+      })
+    },
 
     setFlightGroupAircraftType: (
       context,
       { flightGroupId, aircraftType }: { flightGroupId: string; aircraftType: string }
-    ) =>
-      produce(context, (draft) => {
+    ) => {
+      // A player slot cannot be turned into a career aircraft type outside a sortie.
+      const target = context.coalitions.player.flightGroups.find((g) => g.id === flightGroupId)
+      if (
+        context.career &&
+        getCareerAircraftTypes(context.career).has(aircraftType) &&
+        target?.aircrafts.some((aircraft) => aircraft.client)
+      ) {
+        return context
+      }
+      return produce(context, (draft) => {
         const coalitions = [
           { key: 'player' as const, data: draft.coalitions.player },
           { key: 'opponent' as const, data: draft.coalitions.opponent }
@@ -669,6 +1030,7 @@ export const activeStore = createStore({
           break
         }
       })
+    }
   }
 })
 
@@ -677,19 +1039,48 @@ type ActiveCampaignSaveRequestListener = (event: ActiveStoreEvent) => void
 
 const activeCampaignSaveRequestEventTypes = new Set<string>([
   'setHotStart',
+  'setAiWingmanSpawn',
+  'setWorldMode',
+  'setSupplyMode',
   'setCulling',
+  'setCullingRadius',
+  'setCullingAircraftRadius',
+  'setCullingSamRadius',
   'setEwr',
+  'setGci',
   'setIads',
+  'setEnemySkill',
+  'setAirActivity',
+  'setPriorities',
+  'setFogOfWar',
+  'packageSupportAdded',
+  'setImmersion',
   'setExactTarget',
   'setCasJtac',
   'setNavigationVectors',
   'setNavigationTargetTacan',
+  'setDcsCheats',
+  'setDcsCheat',
   'removeAllFlightGroups',
   'clearLogs',
   'clearFlightGroupClientSelections',
   'createManualPlayerFlightGroup',
+  'createDirectedAttack',
   'setFlightGroupClientCount',
-  'setFlightGroupAircraftType'
+  'setPlayerParkingStand',
+  'setFlightGroupAircraftType',
+  'careerBuyAirframe',
+  'careerSellAirframe',
+  'careerRepair',
+  'careerOverhaul',
+  'careerHirePilot',
+  'careerBuyWeapon',
+  'careerLaunchSortie',
+  'careerAbortSortie',
+  'careerSavePreset',
+  'careerDeletePreset',
+  'careerDeleteMission',
+  'careerSetRadio'
 ])
 
 const activeCampaignSaveRequestListeners = new Set<ActiveCampaignSaveRequestListener>()

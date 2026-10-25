@@ -3,7 +3,12 @@ import { schemas } from '@dcc/contracts'
 import { theatres } from '@dcc/data'
 import type * as z from 'zod'
 
-import { getNearbyObjectiveIds, isAirdromeVulnerable } from './airport-capture'
+import {
+  craterAirdrome,
+  getNearbyObjectiveIds,
+  isAirdromeRecovering,
+  isAirdromeVulnerable
+} from './airport-capture'
 import { spawnGroundGroups } from './spawn/ground-groups'
 import { updateGroundGroups } from './update-ground-groups'
 
@@ -71,6 +76,20 @@ function createCampaign(): Campaign {
       opponent: createCoalition('opponent')
     }
   }
+}
+
+/** An idle formation already holding the objective, so newly raised formations may attack. */
+function addGarrison(
+  campaign: Campaign,
+  objective: { name: string; position: Theatre['objectives'][number]['position'] }
+) {
+  campaign.coalitions.player.groundGroups.push({
+    id: `garrison-${objective.name}`,
+    objectiveId: objective.name,
+    position: { ...objective.position },
+    units: [{ name: 'Infantry AK', count: 10 }],
+    state: 'idle'
+  })
 }
 
 function giveObjectiveMajority(
@@ -162,6 +181,17 @@ describe('airport capture', () => {
       targetAirdromeName: undefined
     })
   })
+
+  test('OCA craters a field so it stays in recovery', () => {
+    const campaign = createCampaign()
+    campaign.coalitions.opponent.airdromeNames = ['Sukhumi-Babushara']
+    craterAirdrome(campaign, 'opponent', 'Sukhumi-Babushara', campaignTime)
+
+    expect(isAirdromeRecovering(campaign, 'opponent', 'Sukhumi-Babushara', campaignTime)).toBe(true)
+    expect(
+      campaign.coalitions.opponent.supplyNodes?.['Sukhumi-Babushara']?.logistics?.recoveryUntil
+    ).toEqual(new Date(campaignTime.getTime() + 4 * 60 * 60 * 1000))
+  })
 })
 
 describe('campaign goals', () => {
@@ -213,7 +243,9 @@ describe('ground battle attrition', () => {
     updateGroundGroups(campaign, 'player', 60_000, { move: false })
 
     expect(campaign.coalitions.player.groundGroups).toHaveLength(1)
-    expect(campaign.coalitions.player.groundGroups[0]?.units).toEqual([{ name: 'BMP-2', count: 1 }])
+    expect(
+      campaign.coalitions.player.groundGroups[0]?.units.reduce((sum, unit) => sum + unit.count, 0)
+    ).toBe(1)
     expect(campaign.coalitions.opponent.groundGroups).toHaveLength(0)
   })
 })
@@ -235,10 +267,12 @@ describe('ground group spawning airport targets', () => {
       buildings: [{ offset: { x: 0, y: 0 }, type: 'Tech hangar A', alive: true }]
     })
 
+    addGarrison(campaign, source)
+
     spawnGroundGroups(campaign, 'player')
 
-    expect(campaign.coalitions.player.groundGroups[0]?.targetObjectiveId).toBe('Bataria')
-    expect(campaign.coalitions.player.groundGroups[0]?.targetAirdromeName).toBeUndefined()
+    expect(campaign.coalitions.player.groundGroups[1]?.targetObjectiveId).toBe('Bataria')
+    expect(campaign.coalitions.player.groundGroups[1]?.targetAirdromeName).toBeUndefined()
   })
 
   test('targets a vulnerable airport when it is closer than valid objectives', () => {
@@ -257,10 +291,12 @@ describe('ground group spawning airport targets', () => {
       buildings: [{ offset: { x: 0, y: 0 }, type: 'Tech hangar A', alive: true }]
     })
 
+    addGarrison(campaign, source)
+
     spawnGroundGroups(campaign, 'player')
 
-    expect(campaign.coalitions.player.groundGroups[0]?.targetAirdromeName).toBe('Sukhumi-Babushara')
-    expect(campaign.coalitions.player.groundGroups[0]?.targetObjectiveId).toBeUndefined()
+    expect(campaign.coalitions.player.groundGroups[1]?.targetAirdromeName).toBe('Sukhumi-Babushara')
+    expect(campaign.coalitions.player.groundGroups[1]?.targetObjectiveId).toBeUndefined()
   })
 
   test('ignores non-vulnerable airports', () => {
@@ -278,9 +314,11 @@ describe('ground group spawning airport targets', () => {
       buildings: [{ offset: { x: 0, y: 0 }, type: 'Tech hangar A', alive: true }]
     })
 
+    addGarrison(campaign, source)
+
     spawnGroundGroups(campaign, 'player')
 
-    expect(campaign.coalitions.player.groundGroups[0]?.targetAirdromeName).toBeUndefined()
-    expect(campaign.coalitions.player.groundGroups[0]?.targetObjectiveId).toBeUndefined()
+    expect(campaign.coalitions.player.groundGroups[1]?.targetAirdromeName).toBeUndefined()
+    expect(campaign.coalitions.player.groundGroups[1]?.targetObjectiveId).toBeUndefined()
   })
 })

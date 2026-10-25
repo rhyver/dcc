@@ -1,6 +1,6 @@
 import { schemas } from '@dcc/contracts'
 import {
-  campaignHasFulcrumClient,
+  campaignHasFulcrum,
   factions,
   GCI_PICTURE_RADAR_TYPES,
   GCI_RADAR_LINK_METERS,
@@ -90,7 +90,7 @@ export function ensurePersistentIadsEwrs(campaign: Campaign, theatre: Theatre) {
 export function ensurePersistentGciEwrs(campaign: Campaign, theatre: Theatre) {
   const planned = planCampaignGciStations(campaign, theatre)
   for (const coalition of ['player', 'opponent'] as const) {
-    if (coalition === 'player' && !campaignHasFulcrumClient(campaign)) continue
+    if (coalition === 'player' && !campaignHasFulcrum(campaign)) continue
     const state = campaign.coalitions[coalition]
     for (const station of planned[coalition]) {
       if (state.gciRadarSites?.includes(station.airdromeName)) continue

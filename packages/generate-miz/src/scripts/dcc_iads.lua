@@ -113,6 +113,24 @@ local function setupIads(config)
     iads:activate()
     DCC_IADS = DCC_IADS or {}
     DCC_IADS.red = iads
+    DCC_IADS.addBubbleSam = function(entry)
+        if entry.side ~= 'red' or iads:getSAMSiteByGroupName(entry.groupName) then return end
+        local ok, site = pcall(function() return iads:addSAMSite(entry.groupName) end)
+        if ok and site then
+            configureRadarElements({ site }, powerSources, connectionNodes, config.alwaysOnSamTypes)
+        end
+    end
+    DCC_IADS.removeBubbleSam = function(entry)
+        if entry.side ~= 'red' then return end
+        for index = #iads.samSites, 1, -1 do
+            local site = iads.samSites[index]
+            if site:getDCSName() == entry.groupName then
+                site:cleanUp()
+                table.remove(iads.samSites, index)
+            end
+        end
+        iads:buildRadarCoverage()
+    end
 
     debugLog(
         string.format(

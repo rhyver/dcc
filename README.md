@@ -7,6 +7,8 @@ data packages, and mission generation logic in one TypeScript monorepo.
 ## What It Does
 
 - Build and manage campaign state in a desktop app
+- Play the Fulda Gap on Cold War Germany, including optional era escalation and career mode
+- Manage HQ priorities, intelligence, weather, aircraft stocks, and physical supply convoys
 - Visualize campaign data in a React-based map interface
 - Generate DCS mission content from shared contracts and domain data
 - Package mission data into `.miz`-compatible output
@@ -83,9 +85,26 @@ To work on a single app, filter the task, for example
   Without it the app runs, but it logs a warning and skips DCS persistence
   setup.
 - **Offline map tiles:** Caucasus, Persian Gulf and Syria tiles are committed
-  under `apps/frontend/public/maps`. The South Atlantic tiles are not committed;
-  generate them (and refresh the others) with `bun run cache:map`. Until then,
-  kneeboard route maps for that theatre omit terrain features.
+  under `apps/frontend/public/maps`. Download Germany's approximately 1 GB archive before
+  building a package that includes Germany. It is cached locally and excluded from Git.
+  In PowerShell, run `$env:MAP_CACHE_ONLY = 'Cold War Germany'; bun run cache:map`.
+  On Linux/macOS, run `MAP_CACHE_ONLY='Cold War Germany' bun run cache:map`.
+  Run `bun run cache:map` without that filter to cache all theatres, including South Atlantic.
+  Without a theatre's archive, its kneeboard route map omits terrain features.
+- **New campaign systems:** new campaigns enable campaign weather, fog of war, and finite
+  aircraft inventories. Existing campaigns retain their fixed sky, visibility, unlimited
+  aircraft, and continuous supply unless those systems were already enabled. Germany campaigns
+  start with physical supply convoys; the World menu can also enable them in other theatres.
+  Live bubble mode is experimental and opt-in; corridor generation remains the default.
+- **Community helicopters:** AH-6J/MH-6J require their DCS mods. DCC detects installed mods and
+  filters rosters and career purchases; exporting a flight with a missing mod reports the
+  affected aircraft. Apache mixed-store ammunition is not refunded when DCS cannot identify
+  the originating launcher unambiguously.
+
+The Germany/career/HQ additions are adapted from
+[Samuelblew's DCC Project Germany](https://github.com/Samuelblew/DCC-Project-Germany-/commit/508d2041cac5c26adc6c5455a460c8234b96030f).
+See [the integration plan](docs/plans/community-germany-port.md) for validation and remaining
+live DCS checks.
 
 ### Running On Linux
 
@@ -154,8 +173,8 @@ bun run test
 bun run format   # prettier --write .
 ```
 
-Tests run with Vitest in `@dcc/frontend`, `@dcc/campaign` and
-`@dcc/generate-miz`.
+Tests run with Vitest in `@dcc/frontend`, `@dcc/campaign`,
+`@dcc/generate-miz`, and `@dcc/core`.
 
 ## Releasing
 

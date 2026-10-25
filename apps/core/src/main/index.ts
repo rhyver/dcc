@@ -828,6 +828,10 @@ app.whenReady().then(() => {
         console.log('Auto-update disabled in settings; skipping update check.')
         return
       }
+      if (!existsSync(join(process.resourcesPath, 'app-update.yml'))) {
+        console.log('Local build has no update feed; skipping update check.')
+        return
+      }
       startAutoUpdate()
     })
   }

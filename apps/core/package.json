@@ -39,6 +39,7 @@
     "@dcc/data": "workspace:*",
     "@dcc/frontend": "workspace:*",
     "@dcc/generate-miz": "workspace:*",
+    "@dcc/lua-table": "workspace:*",
     "@electron-toolkit/eslint-config-prettier": "^3.0.0",
     "@electron-toolkit/eslint-config-ts": "^3.1.0",
     "@electron-toolkit/tsconfig": "^2.0.0",

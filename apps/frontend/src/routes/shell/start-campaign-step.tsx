@@ -12,10 +12,10 @@ import { cn } from '@/lib/utils'
 
 import { AircraftRoster } from './start-aircraft-roster'
 import {
-  aircraftCatalog,
   eraMenuOptions,
   eraOptions,
   factionIdsForEra,
+  getAircraftCatalog,
   getFactionAircraft,
   type CampaignEra,
   type Faction,
@@ -196,8 +196,8 @@ export function CampaignStep({
             <div className="mt-2 flex flex-wrap gap-2">
               {careerAircraft.map((aircraft) => {
                 const isMod =
-                  aircraftCatalog.find((entry) => entry.name === aircraft.aircraftName)?.isMod ??
-                  false
+                  getAircraftCatalog().find((entry) => entry.name === aircraft.aircraftName)
+                    ?.isMod ?? false
                 return (
                   <button
                     key={aircraft.aircraftName}

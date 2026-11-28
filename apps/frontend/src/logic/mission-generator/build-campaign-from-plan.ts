@@ -1,7 +1,7 @@
 import { schemas, config } from '@dcc/contracts'
 import {
   factions as dataFactions,
-  aircrafts as dataAircrafts,
+  getAircraftDefinition,
   scenarios as dataScenarios,
   templates as dataTemplates,
   theatres
@@ -19,9 +19,6 @@ type TheatreTarget = z.infer<typeof schemas.target>
 const FORTY_THOUSAND_FEET_METERS = 12_192
 const DEFAULT_MISSION_ALTITUDE_METERS = 5_500
 const DEFAULT_RTB_ALTITUDE_METERS = 3_000
-const aircraftMap = new Map(
-  Object.values(dataAircrafts).map((aircraft) => [aircraft.name, aircraft])
-)
 
 function getTheatre(name: string): Theatre | null {
   return theatres.find((theatre) => theatre.name === name) ?? null
@@ -62,7 +59,10 @@ function resolveAircraftType(params: {
   }
 
   return (
-    taskCandidates[0] ?? factionCandidates[0] ?? schemas.dcs.aircraftName.options[0] ?? 'F-16C_50'
+    taskCandidates[0] ??
+    factionCandidates[0] ??
+    schemas.dcs.builtinAircraftName.options[0] ??
+    'F-16C_50'
   )
 }
 
@@ -241,7 +241,7 @@ function resolveMissionCruiseAltitude(
   task: z.infer<typeof schemas.task>,
   aircraftType: AircraftName
 ) {
-  const aircraft = aircraftMap.get(aircraftType)
+  const aircraft = getAircraftDefinition(aircraftType)
   if (task === 'Pinpoint Strike' && aircraft?.availableTasks.includes('Strategic Strike')) {
     return FORTY_THOUSAND_FEET_METERS
   }

@@ -1,18 +1,10 @@
 import { schemas } from '@dcc/contracts'
-import { aircrafts } from '@dcc/data'
+import { getAircraftDefinition } from '@dcc/data'
 import { ok, Result } from 'neverthrow'
 import * as z from 'zod'
 
 import { resolveAiSkill } from './ai-skill'
 import { AWACS_FREQUENCY } from './radio-plan'
-
-// Build lookup map once
-const aircraftMap = new Map<string, z.infer<typeof schemas.dcs.aircraft>>()
-Object.values(aircrafts).forEach((def) => {
-  if (def && typeof def === 'object' && 'name' in def) {
-    aircraftMap.set(def.name, def)
-  }
-})
 
 const RACETRACK_LEG_KM = 120
 const OFFSET_KM = 120
@@ -171,7 +163,7 @@ export function addAwacsGroups(
     if (!aircraftName) continue
     if (coalitionHasMissionAwacs(mission, coalition.missionCoalitionKey)) continue
 
-    const aircraftDef = aircraftMap.get(aircraftName)
+    const aircraftDef = getAircraftDefinition(aircraftName)
     if (!aircraftDef) {
       // eslint-disable-next-line no-console
       console.warn(`AWACS aircraft definition not found for ${aircraftName}, skipping`)

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- asymmetric matchers and mission tasks are untyped */
 import { schemas } from '@dcc/contracts'
-import { aircrafts, scenarios } from '@dcc/data'
+import { aircrafts, scenarios, setUserModAircraft } from '@dcc/data'
 import { describe, expect, test, vi } from 'vitest'
 import * as z from 'zod'
 
@@ -322,6 +322,60 @@ describe('full-fidelity MiG-29A Fulcrum mission generation', () => {
     expect(svg).toContain('CH2 ATC')
     expect(svg).toContain('CH3 JTAC')
     expect(svg).not.toContain('CH4 JTAC')
+  })
+})
+
+describe('user mod aircraft mission generation', () => {
+  test('generates a flight for a registered mod aircraft with its imported loadout', () => {
+    setUserModAircraft([
+      {
+        ...aircrafts.f_16a,
+        name: 'VSN_F104C',
+        display_name: 'F-104C Starfighter',
+        max_fuel: 2644,
+        chaff: 0,
+        flare: 0,
+        availableTasks: ['CAP'],
+        loadouts: [
+          { task: 'default', name: 'Clean', displayName: 'Clean', pylons: [] },
+          {
+            task: 'CAP',
+            name: 'AIM-9B x2',
+            displayName: 'AIM-9B x2',
+            pylons: [
+              { CLSID: '{VSN_AIM9B}', num: 1 },
+              { CLSID: '{VSN_AIM9B}', num: 5 }
+            ]
+          }
+        ]
+      }
+    ])
+    try {
+      const startTime = new Date('1965-06-01T12:00:00Z')
+      const mission = createMission()
+      const campaign = createCampaign(startTime)
+      const group = createTaskFlightGroup('starfighter', 'Enfield-1', startTime, 'CAP')
+      group.aircrafts.forEach((aircraft) => {
+        aircraft.aircraftName = 'VSN_F104C'
+      })
+      campaign.coalitions.player.flightGroups = [group]
+      campaign.coalitions.opponent.flightGroups = []
+
+      const result = addFlightGroups(mission, campaign, theatre)
+      if (result.isErr()) throw result.error
+
+      const units = mission.coalition.blue.country?.[0]?.plane?.group?.[0]?.units
+      expect(units?.map((unit) => unit.type)).toEqual(['VSN_F104C', 'VSN_F104C'])
+      for (const unit of units ?? []) {
+        expect(unit.payload).toMatchObject({ fuel: 2644 })
+        expect(unit.payload?.pylons).toMatchObject({
+          1: { CLSID: '{VSN_AIM9B}', num: 1 },
+          5: { CLSID: '{VSN_AIM9B}', num: 5 }
+        })
+      }
+    } finally {
+      setUserModAircraft([])
+    }
   })
 })
 

@@ -289,6 +289,69 @@ export const data = {
   getTheatre
 }
 
+const writeError = {
+  FAILED_TO_WRITE_FILE: {
+    data: z.object({
+      path: z.string(),
+      message: z.string()
+    })
+  }
+}
+
+const listModAircraft = base
+  .route({
+    summary: 'List user-imported mod aircraft',
+    tags: ['Mod Aircraft']
+  })
+  .output(z.array(schemas.modAircraft))
+
+const scanModAircraft = base
+  .route({
+    summary: 'Scan DCS Saved Games folders for installed aircraft mods',
+    tags: ['Mod Aircraft']
+  })
+  .output(schemas.modAircraftScanResult)
+
+const saveModAircraft = base
+  .route({
+    summary: 'Add or update a user mod aircraft',
+    tags: ['Mod Aircraft']
+  })
+  .input(
+    z.object({
+      definition: dcs.aircraft,
+      source: schemas.modAircraftSource.optional()
+    })
+  )
+  .errors(writeError)
+  .output(z.array(schemas.modAircraft))
+
+const deleteModAircraft = base
+  .route({
+    summary: 'Remove a user mod aircraft',
+    tags: ['Mod Aircraft']
+  })
+  .input(z.object({ name: z.string() }))
+  .errors(writeError)
+  .output(z.array(schemas.modAircraft))
+
+const reimportModAircraft = base
+  .route({
+    summary: 'Re-read loadouts of an imported mod aircraft from DCS',
+    tags: ['Mod Aircraft']
+  })
+  .input(z.object({ name: z.string() }))
+  .errors(writeError)
+  .output(z.array(schemas.modAircraft))
+
+export const modAircraft = {
+  list: listModAircraft,
+  scan: scanModAircraft,
+  save: saveModAircraft,
+  delete: deleteModAircraft,
+  reimport: reimportModAircraft
+}
+
 const generateMission = base
   .route({
     summary: 'Generate a single mission .miz from an AI conversation',

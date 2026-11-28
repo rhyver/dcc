@@ -1,6 +1,11 @@
 import { ensurePersistentGciEwrs, ensureSupercarriersForFlightGroups } from '@dcc/campaign'
 import { config, schemas } from '@dcc/contracts'
-import { aircrafts, dcsMissionWeather, factions } from '@dcc/data'
+import {
+  dcsMissionWeather,
+  factions,
+  getAircraftDefinitions,
+  setCampaignModAircraft
+} from '@dcc/data'
 import * as luaTable from '@dcc/lua-table'
 import AdmZip from 'adm-zip'
 import { err, ok, Result } from 'neverthrow'
@@ -36,6 +41,7 @@ import {
 } from './mission-config-trigger'
 import { buildMissionCullingPlan, type MissionCullingManifest } from './mission-culling'
 import { forcedOptions, options } from './options'
+import { addRequiredModules } from './required-modules'
 import bubbleLuaScript from './scripts/bubble.lua?raw'
 import careerTelemetryLuaScript from './scripts/career-telemetry.lua?raw'
 import casLuaScript from './scripts/cas.lua?raw'
@@ -554,8 +560,9 @@ export async function generateMizFromCampaign(
   console.log('generating miz file')
 
   const campaign = structuredClone(sourceCampaign)
+  setCampaignModAircraft(campaign.modAircraft)
   ensureSupercarriersForFlightGroups(campaign, (aircraftName) =>
-    Object.values(aircrafts).find((aircraft) => aircraft.name === aircraftName)
+    getAircraftDefinitions().find((aircraft) => aircraft.name === aircraftName)
   )
 
   const ewrEnabled = campaign.campaignParams?.ewr !== false
@@ -1026,6 +1033,7 @@ export async function generateMizFromCampaign(
       ...forced
     }
   }
+  addRequiredModules(mission)
 
   const missionLuaResult = luaTable.stringify(mission, { mixedKeyTypes: true })
   if (missionLuaResult.isErr()) {

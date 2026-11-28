@@ -3,12 +3,14 @@ import { onError } from '@orpc/server'
 import { campaign } from './campaign'
 import { data } from './data'
 import { missionGenerator } from './mission-generator'
+import { modAircraft } from './mod-aircraft'
 import { pub } from './orpc'
 
 const router = pub.router({
   campaign,
   data,
-  missionGenerator
+  missionGenerator,
+  modAircraft
 })
 
 export const rpcHandler = new RPCHandler(router, {

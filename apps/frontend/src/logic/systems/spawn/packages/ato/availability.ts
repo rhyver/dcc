@@ -1,5 +1,5 @@
 import { config, resolveAirActivity, schemas } from '@dcc/contracts'
-import { aircrafts } from '@dcc/data'
+import { getAircraftDefinitions } from '@dcc/data'
 
 import { hasAirframes } from '../../../air-order-of-battle'
 import { pickRandomAircraftType, type AirdromeSelection } from '../common'
@@ -74,7 +74,7 @@ function getConfiguredAircraftTypes(draft: Campaign, coalition: Coalition, task:
   )
 
   return [...coalitionAircraftTypes].filter((aircraftType) =>
-    Object.values(aircrafts).some(
+    getAircraftDefinitions().some(
       (aircraft) => aircraft.name === aircraftType && aircraft.availableTasks.includes(task)
     )
   )

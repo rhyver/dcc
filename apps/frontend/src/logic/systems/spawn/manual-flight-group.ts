@@ -1,6 +1,6 @@
 import { config, schemas } from '@dcc/contracts'
 import { evaluateCombatViability } from '@dcc/campaign'
-import { aircrafts } from '@dcc/data'
+import { getAircraftDefinition, getAircraftDefinitions } from '@dcc/data'
 import * as z from 'zod'
 
 import {
@@ -140,7 +140,7 @@ function getAvailableDeadAircraftTypes(draft: Campaign, coalition: Coalition) {
     return configuredDeadAircraftTypes
   }
 
-  const aircraftDefinitions = Object.values(aircrafts)
+  const aircraftDefinitions = getAircraftDefinitions()
   const coalitionAircraftTypes = new Set(
     Object.values(draft.coalitions[coalition].aircraftTypes).flat()
   )
@@ -310,7 +310,7 @@ function getSweepPosition(flightGroup: z.infer<typeof schemas.flightGroup>): Pos
 
 function pickControllableAircraftTypeFrom(aircraftTypes: string[]): AircraftName | null {
   const controllable = aircraftTypes.filter((aircraftType) =>
-    Object.values(aircrafts).some(
+    getAircraftDefinitions().some(
       (aircraft) => aircraft.name === aircraftType && aircraft.controllable
     )
   )
@@ -933,9 +933,7 @@ export function createManualFlightGroup(
   }
 
   if (plan.task === 'Training') {
-    const isHelicopter =
-      Object.values(aircrafts).find((aircraft) => aircraft.name === plan.aircraftType)
-        ?.isHelicopter ?? false
+    const isHelicopter = getAircraftDefinition(plan.aircraftType)?.isHelicopter ?? false
     const missionWaypoints = buildTrainingMissionWaypoints(
       plan.homeBasePosition,
       plan.awayFromEnemy,

@@ -1,5 +1,5 @@
 import { useSelector } from '@xstate/store/react'
-import { aircrafts, scenarios, theatres } from '@dcc/data'
+import { getAircraftDefinition, scenarios, theatres } from '@dcc/data'
 import { schemas } from '@dcc/contracts'
 import type * as z from 'zod'
 
@@ -18,7 +18,7 @@ function standOrder(left: Stand, right: Stand) {
 }
 
 function parkingStands(stands: Record<string, Stand>, aircraftName: string | undefined) {
-  const definition = Object.values(aircrafts).find((entry) => entry.name === aircraftName)
+  const definition = aircraftName ? getAircraftDefinition(aircraftName) : undefined
   const isHelicopter = definition?.isHelicopter === true
   const isLarge = definition?.isLarge === true
   const compatible = Object.values(stands)

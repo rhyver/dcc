@@ -1,4 +1,4 @@
-import { aircrafts, type AircraftRole } from '@dcc/data'
+import { getAircraftDefinition, getAircraftDefinitions, type AircraftRole } from '@dcc/data'
 import { schemas } from '@dcc/contracts'
 import type * as z from 'zod'
 
@@ -11,12 +11,8 @@ export const AIRCRAFT_ROLE_LABELS: Record<AircraftRole, string> = {
   helicopter: 'Helicopter'
 }
 
-const aircraftDisplayNames = new Map<string, string>(
-  Object.values(aircrafts).map((def) => [def.name, def.display_name])
-)
-
 export function getAircraftDisplayName(name: string): string {
-  return aircraftDisplayNames.get(name) ?? name
+  return getAircraftDefinition(name)?.display_name ?? name
 }
 
 export function getTaskAircraftTypeOptions(
@@ -25,7 +21,7 @@ export function getTaskAircraftTypeOptions(
 ): string[] {
   const availableAircraft = availableAircraftTypes ? new Set(availableAircraftTypes) : undefined
 
-  return Object.values(aircrafts)
+  return getAircraftDefinitions()
     .filter(
       (aircraft) =>
         aircraft.controllable &&

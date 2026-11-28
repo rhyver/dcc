@@ -2,7 +2,8 @@ import { campaign as campaignSchemas } from './campaign/schemas'
 import {
   campaign as campaignContract,
   data as dataContract,
-  missionGenerator as missionGeneratorContract
+  missionGenerator as missionGeneratorContract,
+  modAircraft as modAircraftContract
 } from './contract'
 import { dcs as dcsSchemas } from './dcs'
 import * as missionGeneratorSchemas from './mission-generator/schemas'
@@ -18,7 +19,8 @@ export const schemas = {
 export const contract = {
   campaign: campaignContract,
   data: dataContract,
-  missionGenerator: missionGeneratorContract
+  missionGenerator: missionGeneratorContract,
+  modAircraft: modAircraftContract
 }
 
 export * from './config'

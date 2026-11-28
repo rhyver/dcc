@@ -1,6 +1,7 @@
 import { generateObject } from 'ai'
 import { schemas } from '@dcc/contracts'
 import * as z from 'zod'
+import { getAircraftDefinitions } from '@dcc/data'
 
 import { getFactions } from '../data/get-factions'
 import { getScenarios } from '../data/get-scenarios'
@@ -138,7 +139,7 @@ function detectExplicitAircraftRequest(text: string): string | null {
     return 'AH-64D_BLK_II'
   }
 
-  const knownAircraft = schemas.dcs.aircraftName.options
+  const knownAircraft = getAircraftDefinitions().map((aircraft) => aircraft.name)
   const matched = knownAircraft.find((aircraft) => normalized.includes(aircraft.toLowerCase()))
   return matched ?? null
 }

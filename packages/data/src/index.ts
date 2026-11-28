@@ -1,4 +1,5 @@
 export * from './aircraft-profiles'
+export * from './aircraft-registry'
 export * as aircrafts from './aircrafts'
 export {
   filterAircraftTypesForInstalledMods,

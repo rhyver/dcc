@@ -17,6 +17,7 @@ const aircraftDefinition: z.infer<typeof schemas.dcs.aircraft> = {
   era: 'Modern',
   carrierCapable: false,
   isMod: true,
+  requiredModule: 'UH-60L',
   loadouts: [
     {
       task: 'default',

@@ -23,6 +23,8 @@ import { createModel } from './ai-provider'
 import { intakeMissionPlan } from './mission-plan-intake'
 import { isMissionChatAllowed, MISSION_TOPIC_REJECTION_MESSAGE } from './topic-guard'
 import { missionBriefingsDir, stateFile } from '../../app-data'
+import { ensureModAircraftLoaded } from '../mod-aircraft'
+import { collectCampaignModAircraft } from '@dcc/data'
 
 type AppSettings = {
   missionExportPath?: string
@@ -211,6 +213,7 @@ export const deleteBriefing = pub.missionGenerator.deleteBriefing.handler(
 
 export const generateMission = pub.missionGenerator.generateMission.handler(
   async ({ input, errors }) => {
+    await ensureModAircraftLoaded()
     if (!isMissionChatAllowed(input.messages)) {
       throw errors.INVALID_APP_STATE({
         data: { message: MISSION_TOPIC_REJECTION_MESSAGE }
@@ -255,6 +258,7 @@ export const generateMission = pub.missionGenerator.generateMission.handler(
 
     const sanitizedTitle = missionPlan.title.replace(/[^a-zA-Z0-9-_]/g, '_').slice(0, 40)
     ensurePersistentGciEwrs(campaign, theatre)
+    campaign.modAircraft = collectCampaignModAircraft(campaign)
     const fileBase = `ai_mission_${sanitizedTitle || 'mission'}_${Date.now()}`
     const missionPlanPath = path.join(downloadPath, `${fileBase}.mission-plan.json`)
     const campaignPath = path.join(downloadPath, `${fileBase}.campaign.json`)

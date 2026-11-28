@@ -1,5 +1,5 @@
 import { aircraft } from './aircraft'
-import { aircraftName } from './aircraft-name'
+import { aircraftName, builtinAircraftName } from './aircraft-name'
 import { coalition } from './coalition'
 import { l10n } from './l10n'
 import { loadout } from './loadout'
@@ -10,6 +10,7 @@ import { warehouses, warehouseState } from './warehouses'
 export const dcs = {
   aircraft,
   aircraftName,
+  builtinAircraftName,
   loadout,
   ...mission,
   options,

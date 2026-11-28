@@ -1,5 +1,5 @@
 import { schemas, config } from '@dcc/contracts'
-import { aircrafts } from '@dcc/data'
+import { getAircraftDefinitions } from '@dcc/data'
 import * as z from 'zod'
 import { DeadFlightGroup } from '../../../entities/dead-flight-group'
 import { FlightGroupFactory } from '../../../entities/flight-group-factory'
@@ -45,7 +45,7 @@ function getAvailableDeadAircraftTypes(
     return configuredDeadAircraftTypes
   }
 
-  const aircraftDefinitions = Object.values(aircrafts)
+  const aircraftDefinitions = getAircraftDefinitions()
   const coalitionAircraftTypes = new Set(
     Object.values(draft.coalitions[coalition].aircraftTypes).flat()
   )

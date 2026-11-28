@@ -6,7 +6,6 @@ import {
   schemas
 } from '@dcc/contracts'
 import {
-  aircrafts,
   buildings,
   campaignIadsEra,
   factions,
@@ -14,6 +13,7 @@ import {
   germanyIadsOwnersFromObjectives,
   germanyIadsSamGroupName,
   germanyIadsSiteFieldedBy,
+  getAircraftDefinition,
   getAircraftProfile,
   getGermanyIadsSites,
   isGermanyIadsTheatre,
@@ -181,16 +181,13 @@ type AircraftDefinition = {
   loadouts?: { name?: string; task?: string; pylons?: { num?: number; CLSID: string }[] }[]
 }
 
-const aircraftByName = new Map<string, AircraftDefinition>()
-for (const definition of Object.values(aircrafts)) {
-  if (definition && typeof definition === 'object' && 'name' in definition) {
-    aircraftByName.set(definition.name, definition)
-  }
+function aircraftDefinition(name: string): AircraftDefinition | undefined {
+  return getAircraftDefinition(name)
 }
 
 function flightFrequencyMhz(callsign: string, type: string, task: string) {
   if (task === 'AWACS') return AWACS_FREQUENCY
-  const range = aircraftByName.get(type)?.allowedFrequency ?? [225, 399.975]
+  const range = aircraftDefinition(type)?.allowedFrequency ?? [225, 399.975]
   const [min, max] = range
   const steps = Math.max(1, Math.floor((max - min) / 0.05))
   let hash = 0
@@ -224,7 +221,7 @@ function flightRadio(type: string, frequency: number, atc: number) {
 }
 
 function aircraftPayload(type: string, task?: string, explicit?: { num: number; CLSID: string }[]) {
-  const definition = aircraftByName.get(type)
+  const definition = aircraftDefinition(type)
   const loadout =
     definition?.loadouts?.find((candidate) => candidate.task === task) ??
     definition?.loadouts?.find((candidate) => candidate.task === 'CAP') ??
@@ -864,7 +861,7 @@ export function buildBubbleCatalogue(
       if (!airborne && !ramp) continue
       const lead = flight.aircrafts[0]
       if (!lead) continue
-      const definition = aircraftByName.get(lead.aircraftName)
+      const definition = aircraftDefinition(lead.aircraftName)
       const helicopter = definition?.isHelicopter === true
       const field = theatre.airdromeDetails[flight.homeBase]
       // Carrier decks and FARPs are not airbases the bubble can park on; the flight joins once

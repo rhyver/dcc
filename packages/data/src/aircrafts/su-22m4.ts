@@ -25,6 +25,7 @@ const aircraftDefinition: z.infer<typeof schemas.dcs.aircraft> = {
   era: 'Late CW',
   isHelicopter: false,
   isMod: true,
+  requiredModule: 'SU22',
   loadouts: [
     {
       task: 'default',

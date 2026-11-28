@@ -1,7 +1,7 @@
 import { config, schemas } from '@dcc/contracts'
 import {
-  aircrafts,
   findGermanyIadsSite,
+  getAircraftDefinition,
   getCareerAircraft,
   getSamSitePosition,
   isGermanyIadsSamDestroyed,
@@ -152,9 +152,7 @@ function nearestHomeBase(
   aircraftType: z.infer<typeof schemas.dcs.aircraftName>,
   targetPosition: Position
 ): AirdromeSelection | null {
-  const isHelicopter =
-    Object.values(aircrafts).find((aircraft) => aircraft.name === aircraftType)?.isHelicopter ??
-    false
+  const isHelicopter = getAircraftDefinition(aircraftType)?.isHelicopter ?? false
   const readyCareerLocations = draft.career
     ? new Set(
         draft.career.airframes

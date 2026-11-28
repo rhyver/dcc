@@ -1,6 +1,6 @@
 import {
-  aircrafts as aircraftDefinitions,
   ESCALATION_FACTION_IDS,
+  getAircraftDefinitions,
   isAircraftModInstalled,
   scenarios
 } from '@dcc/data'
@@ -103,13 +103,15 @@ export function getCampaignYearForFactions(
   return factionYears.length > 0 ? Math.max(...factionYears) : fallbackYear
 }
 
-export const aircraftCatalog = Object.values(aircraftDefinitions).sort((left, right) =>
-  left.display_name.localeCompare(right.display_name)
-)
+export const getAircraftCatalog = () =>
+  [...getAircraftDefinitions()].sort((left, right) =>
+    left.display_name.localeCompare(right.display_name)
+  )
 
 export function getAvailableAircraftCatalog(installedMods?: readonly string[]) {
-  if (!installedMods) return aircraftCatalog
-  return aircraftCatalog.filter((aircraft) => isAircraftModInstalled(aircraft.name, installedMods))
+  const catalog = getAircraftCatalog()
+  if (!installedMods) return catalog
+  return catalog.filter((aircraft) => isAircraftModInstalled(aircraft.name, installedMods))
 }
 
 export function getFactionAircraft(
@@ -129,7 +131,7 @@ export function getFactionAircraft(
   }
 
   return Array.from(rolesByAircraft, ([name, roles]) => {
-    const definition = aircraftCatalog.find((candidate) => candidate.name === name)
+    const definition = getAircraftCatalog().find((candidate) => candidate.name === name)
     return {
       name,
       displayName: definition?.display_name ?? name,

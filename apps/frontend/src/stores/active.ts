@@ -10,9 +10,10 @@ import {
   migrateLegacyFalklandsNavalStarts
 } from '@dcc/campaign'
 import {
-  aircrafts as aircraftDefinitions,
+  getAircraftDefinitions,
   getCareerAircraft,
   scenarios,
+  setCampaignModAircraft,
   theatres,
   type CareerAircraft,
   type CareerPilotSkill
@@ -184,7 +185,7 @@ function isAircraftTaskCompatible(
   task: FlightGroup['task'],
   options: { includeAiOnly?: boolean } = {}
 ) {
-  return Object.values(aircraftDefinitions).some(
+  return getAircraftDefinitions().some(
     (aircraft) =>
       aircraft.name === aircraftType &&
       (options.includeAiOnly === true || aircraft.controllable) &&
@@ -445,7 +446,7 @@ function migrateLoadedCampaign(campaign: Campaign): Campaign {
     migrateLegacySupplyMode(draft)
     migrateLegacyFogOfWar(draft)
     ensureSupercarriersForFlightGroups(draft, (aircraftName) =>
-      Object.values(aircraftDefinitions).find((aircraft) => aircraft.name === aircraftName)
+      getAircraftDefinitions().find((aircraft) => aircraft.name === aircraftName)
     )
     const scenario = scenarios.find((entry) => entry.id === draft.scenarioId)
     const theatre = scenario
@@ -542,8 +543,12 @@ function withCareer(
 export const activeStore = createStore({
   context: initialState,
   on: {
-    loadCampaign: (_, { campaign }: { campaign: Campaign }) =>
-      migrateLoadedCampaign(repairMissingDeadAircraftTypes(removeEmptyGroundGroups(campaign))),
+    loadCampaign: (_, { campaign }: { campaign: Campaign }) => {
+      setCampaignModAircraft(campaign.modAircraft)
+      return migrateLoadedCampaign(
+        repairMissingDeadAircraftTypes(removeEmptyGroundGroups(campaign))
+      )
+    },
 
     updateTime: (context, { time }: { time: Date }) =>
       produce(context, (draft) => {
@@ -1023,7 +1028,7 @@ export const activeStore = createStore({
             aircraft.aircraftName = parsedAircraftType.data
           })
 
-          const aircraftDefinition = Object.values(aircraftDefinitions).find(
+          const aircraftDefinition = getAircraftDefinitions().find(
             (aircraft) => aircraft.name === parsedAircraftType.data
           )
           if (coalition.key === 'player' && aircraftDefinition) {

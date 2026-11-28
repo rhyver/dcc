@@ -1,5 +1,5 @@
 import { schemas } from '@dcc/contracts'
-import { aircrafts } from '@dcc/data'
+import { getAircraftDefinition } from '@dcc/data'
 import type * as z from 'zod'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
@@ -17,7 +17,7 @@ const DAY_SECONDS = 24 * 3600
 const SUPPORT_TASKS = new Set(['AWACS', 'Refueling'])
 
 function definition(aircraftName: string) {
-  return Object.values(aircrafts).find((aircraft) => aircraft.name === aircraftName)
+  return getAircraftDefinition(aircraftName)
 }
 
 export function airframeCapacity(aircraftName: string) {

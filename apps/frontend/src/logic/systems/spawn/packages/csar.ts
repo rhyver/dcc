@@ -1,5 +1,5 @@
 import { config, schemas } from '@dcc/contracts'
-import { aircrafts } from '@dcc/data'
+import { getAircraftDefinition } from '@dcc/data'
 import * as z from 'zod'
 
 import { hasAirframes } from '../../air-order-of-battle'
@@ -13,8 +13,6 @@ type Coalition = z.infer<typeof schemas.coalition>
 type Position = z.infer<typeof schemas.position>
 type AircraftName = z.infer<typeof schemas.dcs.aircraftName>
 type DownedPilot = z.infer<typeof schemas.campaign.campaignDownedPilot>
-
-const aircraftMap = new Map(Object.values(aircrafts).map((aircraft) => [aircraft.name, aircraft]))
 
 function nearestObjectiveId(
   pilot: DownedPilot,
@@ -52,7 +50,7 @@ function selectCsarAircraft(campaign: Campaign, coalition: Coalition): AircraftN
   const available = campaign.coalitions[coalition].aircraftTypes.CSAR ?? []
   const selected = available.find(
     (name) =>
-      aircraftMap.get(name as AircraftName)?.isHelicopter &&
+      getAircraftDefinition(name as AircraftName)?.isHelicopter &&
       hasAirframes(campaign, coalition, name, 1)
   )
   return selected ? (selected as AircraftName) : null

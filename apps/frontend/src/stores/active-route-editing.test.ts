@@ -34,6 +34,8 @@ function createCoalition(id: 'player' | 'opponent'): CoalitionData {
       Transport: [],
       Refueling: [],
       RescueHelo: [],
+      Training: [],
+      ECM: [],
       AFAC: []
     },
     groundUnitTypes: {

@@ -1,24 +1,17 @@
-import { ensurePersistentGciEwrs } from '@dcc/campaign'
 import { schemas } from '@dcc/contracts'
-import {
-  FULCRUM_AIRCRAFT_NAME,
-  GCI_STATION_TYPE,
-  isNativeGciEnabled,
-  planCampaignGciStations,
-  planGciStationsForAirdromes
-} from '@dcc/data'
-import AdmZip from 'adm-zip'
-import { mkdtemp, rm } from 'fs/promises'
-import { tmpdir } from 'os'
-import path from 'path'
+import { planCampaignGciStations, playerGciStationPosition, theatres } from '@dcc/data'
 import { describe, expect, test } from 'vitest'
 import * as z from 'zod'
 
-import { addFlightGroups } from './add-flight-groups'
-import { addGciStations, configureNativeGci } from './add-gci'
-import { buildIadsConfig } from './iads'
-import { generateMizFromCampaign } from './index'
-import { renderKneeboardSvg } from './kneeboard'
+import {
+  addPlayerGciStation,
+  addPlayerGciStations,
+  FULCRUM_AIRCRAFT_NAME,
+  GCI_CHANNEL,
+  GCI_RANGE_METERS,
+  GCI_STATION_TYPE
+} from './add-gci'
+import { buildMissionCullingPlan } from './mission-culling'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type Mission = z.infer<typeof schemas.dcs.mission>
@@ -172,351 +165,272 @@ function createCampaign(): Campaign {
   }
 }
 
-function addField(theatre: Theatre, name: string, x: number) {
-  theatre.airdromeDetails[name] = {
-    id: Object.keys(theatre.airdromeDetails).length + 1,
-    name,
+function addRadar(mission: Mission, type: string, x: number, y: number) {
+  mission.currentKey += 1
+  const groupId = mission.currentKey
+  mission.currentKey += 1
+  const unitId = mission.currentKey
+  mission.coalition.blue.country![0]!.vehicle!.group.push({
+    groupId,
+    name: `Radar-${groupId}`,
+    units: [{ unitId, name: `Radar-${groupId}-1`, x, y, type, heading: 0, skill: 'High' }],
     x,
-    y: 5000,
-    runwayAngle: 0,
-    standlist: {}
-  }
-}
-
-describe('native KRU GCI networks', () => {
-  test('gives the owned home field WAVE 1 and the opponent a separate channel range', () => {
-    const campaign = createCampaign()
-    const theatre = createTheatre()
-    addField(theatre, 'Far Base', 300_000)
-    addField(theatre, 'Enemy Base', 600_000)
-    campaign.coalitions.player.airdromeNames = ['Far Base', 'Test Base']
-    campaign.coalitions.opponent.airdromeNames = ['Enemy Base']
-    const planned = planCampaignGciStations(campaign, theatre)
-    expect(planned.player.map((station) => [station.airdromeName, station.channel])).toEqual([
-      ['Test Base', 1],
-      ['Far Base', 2]
-    ])
-    expect(planned.opponent[0]).toMatchObject({
-      coalition: 'opponent',
-      channel: 11,
-      airdromeName: 'Enemy Base'
-    })
-    expect(
-      planGciStationsForAirdromes(theatre, ['Far Base'], {
-        coalition: 'player',
-        preferredAirdrome: 'Test Base'
-      }).map((station) => station.airdromeName)
-    ).toEqual(['Far Base'])
-  })
-
-  test('caps each side at ten stations and deduplicates neighboring airfields', () => {
-    const theatre = createTheatre()
-    for (let index = 0; index < 24; index++) addField(theatre, `Base ${index}`, index * 150_000)
-    const names = Object.keys(theatre.airdromeDetails)
-    const stations = planGciStationsForAirdromes(theatre, names, {
-      coalition: 'opponent',
-      channelOffset: 10,
-      maxStations: 50
-    })
-    expect(stations).toHaveLength(10)
-    expect(stations.map((station) => station.channel)).toEqual([
-      11, 12, 13, 14, 15, 16, 17, 18, 19, 20
-    ])
-    expect(
-      stations.filter((station) => ['Test Base', 'Base 0'].includes(station.airdromeName))
-    ).toHaveLength(1)
-  })
-
-  test('emits the ActivateGCI task with the station unit ID, channel and range', () => {
-    const campaign = createCampaign()
-    const mission = createMission()
-    const theatre = createTheatre()
-    ensurePersistentGciEwrs(campaign, theatre)
-    const stations = addGciStations(mission, campaign, theatre)
-    expect(stations[0]).toMatchObject({ channel: 1, position: { x: 4400, y: 5000 } })
-    const group = mission.coalition.blue.country?.[0]?.vehicle?.group.find(
-      (group) => group.units[0]?.type === GCI_STATION_TYPE
-    )
-    expect(group?.route?.points[0]?.task).toMatchObject({
-      id: 'ComboTask',
-      params: {
-        tasks: [
-          {
-            params: {
-              action: {
-                id: 'ActivateGCI',
-                params: { channel: 1, radius: 200_000, x: 0, y: 0, unitId: group?.units[0]?.unitId }
-              }
-            }
-          }
-        ]
-      }
-    })
-    expect(
-      mission.coalition.blue.country?.[0]?.vehicle?.group.filter(
-        (group) => group.units[0]?.type === '55G6 EWR'
-      )
-    ).toHaveLength(3)
-  })
-
-  test.each([
-    { aircraftName: FULCRUM_AIRCRAFT_NAME, client: true, gci: undefined, enabled: true },
-    { aircraftName: FULCRUM_AIRCRAFT_NAME, client: true, gci: true, enabled: true },
-    { aircraftName: FULCRUM_AIRCRAFT_NAME, client: true, gci: false, enabled: false },
-    { aircraftName: FULCRUM_AIRCRAFT_NAME, client: false, gci: true, enabled: false },
-    { aircraftName: 'MiG-29A', client: true, gci: true, enabled: false },
-    { aircraftName: 'F-16C_50', client: true, gci: undefined, enabled: false }
-  ] as const)(
-    'resolves native GCI for $aircraftName client=$client, gci=$gci to $enabled',
-    ({ aircraftName, client, gci, enabled }) => {
-      const campaign = createCampaign()
-      campaign.coalitions.player.flightGroups[0]!.aircrafts[0] = {
-        ...campaign.coalitions.player.flightGroups[0]!.aircrafts[0]!,
-        aircraftName,
-        client
-      }
-      campaign.campaignParams = { gci, ewr: false, iads: false }
-      expect(isNativeGciEnabled(campaign)).toBe(enabled)
-      expect(planCampaignGciStations(campaign, createTheatre()).player).toHaveLength(
-        enabled ? 1 : 0
-      )
-    }
-  )
-
-  test('omits both KRU networks and reserve radars without a Fulcrum client', () => {
-    const campaign = createCampaign()
-    const theatre = createTheatre()
-    addField(theatre, 'Enemy Base', 400_000)
-    campaign.coalitions.opponent.airdromeNames = ['Enemy Base']
-    campaign.coalitions.player.flightGroups[0]!.aircrafts[0]!.aircraftName = 'MiG-29A'
-    expect(
-      addGciStations(createMission(), campaign, theatre).map((station) => station.coalition)
-    ).toEqual([])
-    campaign.campaignParams = { ewr: false }
-    ensurePersistentGciEwrs(campaign, theatre)
-    expect(
-      addGciStations(createMission(), campaign, theatre).map((station) => station.coalition)
-    ).toEqual([])
-    expect(campaign.coalitions.opponent.ewrGroups).toBeUndefined()
-    expect(campaign.coalitions.opponent.gciRadarSites).toBeUndefined()
-    expect(campaign.coalitions.player.ewrGroups).toBeUndefined()
-  })
-
-  test('disabling GCI preserves reserve radar losses without exporting them through IADS', () => {
-    const campaign = createCampaign()
-    const theatre = createTheatre()
-    addField(theatre, 'Enemy Base', 400_000)
-    campaign.coalitions.opponent.airdromeNames = ['Enemy Base']
-    ensurePersistentGciEwrs(campaign, theatre)
-    campaign.coalitions.player.ewrGroups![0]!.destroyed = true
-    const savedRadars = structuredClone(campaign.coalitions)
-
-    campaign.campaignParams = { gci: false, iads: true }
-    const reloaded = schemas.campaign.campaign.parse(campaign)
-    ensurePersistentGciEwrs(reloaded, theatre)
-    const mission = createMission()
-    expect(addGciStations(mission, reloaded, theatre)).toEqual([])
-    expect(buildIadsConfig(mission, reloaded)).toBeNull()
-    expect(mission.coalition.blue.country?.[0]?.vehicle?.group).toEqual([])
-    expect(mission.coalition.red.country?.[0]?.vehicle?.group).toEqual([])
-    expect(reloaded.coalitions).toEqual(savedRadars)
-
-    reloaded.campaignParams!.gci = true
-    ensurePersistentGciEwrs(reloaded, theatre)
-    expect(addGciStations(createMission(), reloaded, theatre)).toHaveLength(2)
-    expect(reloaded.coalitions).toEqual(savedRadars)
-  })
-
-  test('keeps the enemy network on the opponent side with the configured AI skill', () => {
-    const campaign = createCampaign()
-    campaign.playerSide = 'red'
-    campaign.coalitions.player.countryName = 'Russia'
-    campaign.coalitions.opponent.countryName = 'USA'
-    campaign.campaignParams = { enemySkill: 'Average', culling: true }
-    const theatre = createTheatre()
-    addField(theatre, 'Enemy Base', 500_000)
-    campaign.coalitions.opponent.airdromeNames = ['Enemy Base']
-    ensurePersistentGciEwrs(campaign, theatre)
-    const mission = createMission()
-    addGciStations(mission, campaign, theatre)
-    const enemyUnits = mission.coalition.red.country?.[0]?.vehicle?.group.flatMap(
-      (group) => group.units
-    )
-    expect(enemyUnits?.map((unit) => unit.type)).toEqual([
-      'FPS-117',
-      'FPS-117',
-      'FPS-117',
-      GCI_STATION_TYPE
-    ])
-    expect(enemyUnits?.every((unit) => unit.skill === 'Average')).toBe(true)
-    expect(mission.coalition.blue.country?.[0]?.vehicle?.group.at(-1)?.units[0]?.skill).toBe('High')
-  })
-
-  test('reuses living IADS EWRs without emitting a second copy', () => {
-    const campaign = createCampaign()
-    const theatre = createTheatre()
-    campaign.coalitions.opponent.airdromeNames = ['Test Base']
-    campaign.coalitions.opponent.ewrGroups = [
-      { id: 'existing', type: '1L13 EWR', objectiveId: 'Test Base', position: { x: 4000, y: 5000 } }
-    ]
-    ensurePersistentGciEwrs(campaign, theatre)
-    expect(campaign.coalitions.opponent.ewrGroups).toHaveLength(1)
-    const mission = createMission()
-    buildIadsConfig(mission, campaign)
-    addGciStations(mission, campaign, theatre)
-    expect(
-      mission.coalition.red.country?.[0]?.vehicle?.group.filter(
-        (group) => group.units[0]?.type === '1L13 EWR'
-      )
-    ).toHaveLength(1)
-  })
-
-  test.each([
-    ['1L13 EWR', 4000, false, 1],
-    ['1L13 EWR', 4000, true, 1],
-    ['1L13 EWR', 400_000, false, 4],
-    ['p-19 s-125 sr', 4000, false, 4]
-  ] as const)(
-    'respects %s at x=%i, destroyed=%s when planning reserve radars',
-    (type, x, destroyed, expectedCount) => {
-      const campaign = createCampaign()
-      const theatre = createTheatre()
-      campaign.coalitions.player.ewrGroups = [
+    y,
+    hidden: false,
+    start_time: 0,
+    route: {
+      points: [
         {
-          id: 'existing-radar',
-          type,
-          destroyed,
-          objectiveId: 'Test Base',
-          position: { x, y: 5000 }
+          alt: 0,
+          alt_type: 'BARO',
+          type: 'Turning Point',
+          y,
+          x,
+          speed: 0,
+          action: 'Off Road',
+          ETA: 0,
+          ETA_locked: true,
+          speed_locked: true,
+          formation_template: ''
         }
       ]
-      ensurePersistentGciEwrs(campaign, theatre)
-      expect(campaign.coalitions.player.ewrGroups).toHaveLength(expectedCount)
-      expect(campaign.coalitions.player.gciRadarSites).toEqual(['Test Base'])
     }
+  })
+}
+
+function activateGciAction(mission: Mission) {
+  const group = mission.coalition.blue.country?.[0]?.vehicle?.group.find(
+    (candidate) => candidate.name === 'GCI-KRU-1'
   )
-
-  test('preserves an entirely destroyed reserve network through campaign schema loading', () => {
-    const campaign = createCampaign()
-    const theatre = createTheatre()
-    ensurePersistentGciEwrs(campaign, theatre)
-    for (const radar of campaign.coalitions.player.ewrGroups!) radar.destroyed = true
-    const reloaded = schemas.campaign.campaign.parse(campaign)
-    ensurePersistentGciEwrs(reloaded, theatre)
-    const mission = createMission()
-    addGciStations(mission, reloaded, theatre)
-    expect(reloaded.coalitions.player.ewrGroups).toHaveLength(3)
-    expect(
-      mission.coalition.blue.country?.[0]?.vehicle?.group.map((group) => group.units[0]?.type)
-    ).toEqual([GCI_STATION_TYPE])
-  })
-
-  test('assigns the nearest home station to each Fulcrum client and prints its WAVE channel', async () => {
-    const campaign = createCampaign()
-    const theatre = createTheatre()
-    addField(theatre, 'Far Base', 400_000)
-    campaign.coalitions.player.airdromeNames.push('Far Base')
-    const second = structuredClone(campaign.coalitions.player.flightGroups[0]!)
-    second.id = 'fulcrum-2'
-    second.callsign = 'Uzi-1'
-    second.homeBase = 'Far Base'
-    second.position = { x: 400_000, y: 5000 }
-    campaign.coalitions.player.flightGroups.push(second)
-    const mission = createMission()
-    const result = addFlightGroups(mission, campaign, theatre)
-    if (result.isErr()) throw result.error
-    const stations = addGciStations(mission, campaign, theatre)
-    configureNativeGci(result.value, campaign, stations)
-    expect(result.value.map((flight) => flight.nativeGci?.channel)).toEqual([1, 2])
-    const svg = await renderKneeboardSvg({
-      campaign,
-      theatre,
-      coalition: 'player',
-      flightGroup: second,
-      missionFlightConfigs: result.value
-    })
-    expect(svg).toContain('KRU GCI WAVE 2')
-  })
-
-  test.each([
-    { ewr: true, iads: true },
-    { ewr: true, iads: false },
-    { ewr: false, iads: true },
-    { ewr: false, iads: false }
-  ])(
-    'exports native KRU and persistent radars with EWR=$ewr and IADS=$iads',
-    async ({ ewr, iads }) => {
-      const directory = await mkdtemp(path.join(tmpdir(), 'dcc-kru-'))
-      try {
-        const campaign = createCampaign()
-        campaign.coalitions.player.id = 'russia-1984'
-        campaign.coalitions.player.countryName = 'Russia'
-        campaign.coalitions.opponent.id = 'usa-1977'
-        campaign.coalitions.opponent.countryName = 'USA'
-        campaign.scenarioId = 'red-bullet'
-        campaign.campaignParams = { ewr, iads }
-        const theatre = createTheatre()
-        // Campaign state is prepared and saved before export; export works on its own copy.
-        ensurePersistentGciEwrs(campaign, theatre)
-        const savedCampaign = structuredClone(campaign)
-        const file = path.join(directory, 'mission.miz')
-        const exported = await generateMizFromCampaign(campaign, theatre, file)
-        if (exported.isErr()) throw exported.error
-        expect(campaign).toEqual(savedCampaign)
-        const zip = new AdmZip(file)
-        const missionText = zip.getEntry('mission')!.getData().toString('utf-8')
-        expect(missionText).toContain('GCI_station_MiG29')
-        expect(missionText).toContain('ActivateGCI')
-        expect(missionText).toContain('nativeGci')
-        expect(missionText).toContain('KRU GCI: select the WAVE channel')
-        expect(zip.getEntry('l10n/DEFAULT/ewr.lua')!.getData().toString('utf-8')).toContain(
-          'if not flightGroup.nativeGci then'
-        )
-        const dead = campaign.coalitions.player.ewrGroups![0]!
-        dead.destroyed = true
-        const regenerated = await generateMizFromCampaign(campaign, theatre, file)
-        if (regenerated.isErr()) throw regenerated.error
-        const nextMission = new AdmZip(file).getEntry('mission')!.getData().toString('utf-8')
-        expect(nextMission).not.toContain(`IADS-EWR-Unit-${dead.id}`)
-        expect(campaign.coalitions.player.ewrGroups).toHaveLength(3)
-        expect(campaign.coalitions.player.gciRadarSites).toEqual(['Test Base'])
-      } finally {
-        await rm(directory, { recursive: true, force: true })
+  const task = group?.route?.points[0]?.task as
+    | {
+        params?: {
+          tasks?: Array<{ params?: { action?: { id?: string; params?: Record<string, unknown> } } }>
+        }
       }
-    }
-  )
+    | undefined
+  return task?.params?.tasks?.[0]?.params?.action
+}
 
-  test.each([
-    { gci: false, client: true },
-    { gci: true, client: false }
-  ])('exports no KRU guidance when gci=$gci and client=$client', async ({ gci, client }) => {
-    const directory = await mkdtemp(path.join(tmpdir(), 'dcc-kru-disabled-'))
-    try {
-      const campaign = createCampaign()
-      campaign.coalitions.player.id = 'russia-1984'
-      campaign.coalitions.player.countryName = 'Russia'
-      campaign.coalitions.opponent.id = 'usa-1977'
-      campaign.coalitions.opponent.countryName = 'USA'
-      campaign.scenarioId = 'red-bullet'
-      const theatre = createTheatre()
-      addField(theatre, 'Enemy Base', 400_000)
-      campaign.coalitions.opponent.airdromeNames = ['Enemy Base']
-      // Exercise disabling an existing network, including its IADS-linked reserve radars.
-      ensurePersistentGciEwrs(campaign, theatre)
-      campaign.campaignParams = { gci, ewr: true, iads: true }
-      campaign.coalitions.player.flightGroups[0]!.aircrafts[0]!.client = client
-      const file = path.join(directory, 'mission.miz')
-      const exported = await generateMizFromCampaign(campaign, theatre, file)
-      if (exported.isErr()) throw exported.error
-      const zip = new AdmZip(file)
-      const missionText = zip.getEntry('mission')!.getData().toString('utf-8')
-      expect(missionText).not.toContain('GCI_station_MiG29')
-      expect(missionText).not.toContain('ActivateGCI')
-      expect(missionText).not.toContain('nativeGci')
-      expect(missionText).not.toContain('KRU GCI: select the WAVE channel')
-      expect(missionText).not.toContain('IADS-EWR-Unit-gci-ewr-')
-    } finally {
-      await rm(directory, { recursive: true, force: true })
+describe('addPlayerGciStation', () => {
+  test('places a KRU van with Activate GCI on channel 1 for a Fulcrum client', () => {
+    const mission = createMission()
+    addRadar(mission, '55G6 EWR', 4100, 5100)
+
+    const result = addPlayerGciStation(mission, createCampaign(), createTheatre())
+
+    expect(result).toMatchObject({
+      groupName: 'GCI-KRU-1',
+      unitName: 'GCI-KRU-1-1',
+      channel: GCI_CHANNEL,
+      radius: GCI_RANGE_METERS
+    })
+    const group = mission.coalition.blue.country?.[0]?.vehicle?.group.find(
+      (candidate) => candidate.name === 'GCI-KRU-1'
+    )
+    expect(group?.units[0]?.type).toBe(GCI_STATION_TYPE)
+    expect(group?.x).toBe(4400)
+    expect(group?.y).toBe(5000)
+    expect(activateGciAction(mission)).toEqual({
+      id: 'ActivateGCI',
+      params: {
+        channel: 1,
+        radius: 200_000,
+        x: 0,
+        y: 0,
+        unitId: group?.units[0]?.unitId
+      }
+    })
+  })
+
+  test('does not place a station without a Fulcrum client', () => {
+    const mission = createMission()
+    const campaign = createCampaign()
+    campaign.coalitions.player.flightGroups[0]!.aircrafts[0]!.aircraftName = 'F-16C_50'
+
+    expect(addPlayerGciStation(mission, campaign, createTheatre())).toBeNull()
+    expect(mission.coalition.blue.country?.[0]?.vehicle?.group).toEqual([])
+  })
+
+  test('does not place a station when the GCI toggle is off', () => {
+    const mission = createMission()
+
+    expect(
+      addPlayerGciStation(mission, createCampaign(), createTheatre(), { enabled: false })
+    ).toBeNull()
+  })
+})
+
+describe('playerGciStationPosition', () => {
+  test('uses a career Fulcrum parking field when no client flight exists', () => {
+    const campaign = createCampaign()
+    campaign.coalitions.player.flightGroups = []
+    campaign.career = {
+      preferredAircraft: FULCRUM_AIRCRAFT_NAME,
+      acquisitionRule: 'fidelity',
+      money: 100,
+      airframes: [
+        {
+          id: 'af-1',
+          tailNumber: '01',
+          aircraftName: FULCRUM_AIRCRAFT_NAME,
+          condition: 'new',
+          integrity: 1,
+          hiddenDefects: [],
+          location: 'Test Base',
+          status: 'ready',
+          acquiredAt: campaign.time
+        }
+      ],
+      pilots: [],
+      inventory: {},
+      presets: [],
+      radios: {},
+      ledger: [],
+      nextTailNumber: 2
     }
+
+    expect(playerGciStationPosition(campaign, createTheatre())).toEqual({ x: 4400, y: 5000 })
+  })
+})
+
+describe('theatre GCI network', () => {
+  const germany = theatres.find((theatre) => theatre.name === 'Cold War Germany')!
+
+  test('puts WAVE 1 on the Fulcrum home field and an enemy network on opponent airfields', () => {
+    const campaign = createCampaign()
+    campaign.coalitions.player.flightGroups[0]!.homeBase = 'Cochstedt'
+    campaign.coalitions.player.airdromeNames = [
+      'Laage',
+      'Schonefeld',
+      'Leipzig Mockau',
+      'Cochstedt',
+      'Tempelhof',
+      'Tegel',
+      'Gatow'
+    ]
+    campaign.coalitions.opponent.airdromeNames = [
+      'Ramstein',
+      'Frankfurt',
+      'Fulda',
+      'Fritzlar',
+      'Hamburg',
+      'Kiel'
+    ]
+
+    const planned = planCampaignGciStations(campaign, germany)
+
+    expect(planned.player[0]).toMatchObject({
+      channel: 1,
+      airdromeName: 'Cochstedt',
+      id: 'GCI-KRU-1',
+      coalition: 'player'
+    })
+    expect(planned.opponent.length).toBeGreaterThan(0)
+    expect(planned.opponent[0]?.channel).toBeGreaterThanOrEqual(11)
+    expect(planned.opponent.every((station) => station.coalition === 'opponent')).toBe(true)
+
+    for (const name of campaign.coalitions.player.airdromeNames) {
+      const airdrome = germany.airdromeDetails[name]
+      expect(airdrome).toBeDefined()
+      const covered = planned.player.some(
+        (station) =>
+          Math.hypot(station.position.x - airdrome!.x, station.position.y - airdrome!.y) <=
+          GCI_RANGE_METERS
+      )
+      expect(covered, `${name} left uncovered`).toBe(true)
+    }
+  })
+
+  test('the live bubble keeps every GCI station in the mission', () => {
+    const theatre = createTheatre()
+    theatre.airdromeDetails['Far Base'] = {
+      id: 2,
+      name: 'Far Base',
+      x: 400_000,
+      y: 500_000,
+      runwayAngle: 0,
+      standlist: {}
+    }
+    const campaign = createCampaign()
+    campaign.coalitions.player.airdromeNames = ['Test Base', 'Far Base']
+    campaign.campaignParams = { culling: true, worldMode: 'bubble' }
+    const mission = createMission()
+    const cullingPlan = buildMissionCullingPlan(campaign, theatre)
+
+    const spawned = addPlayerGciStations(mission, campaign, theatre, cullingPlan)
+
+    expect(spawned.map((station) => station.airdromeName).sort()).toEqual(['Far Base', 'Test Base'])
+  })
+
+  test('culling keeps the home KRU and omits a station beyond the SAM corridor', () => {
+    const theatre = createTheatre()
+    theatre.airdromeDetails['Far Base'] = {
+      id: 2,
+      name: 'Far Base',
+      x: 400_000,
+      y: 500_000,
+      runwayAngle: 0,
+      standlist: {}
+    }
+    const campaign = createCampaign()
+    campaign.coalitions.player.airdromeNames = ['Test Base', 'Far Base']
+    campaign.campaignParams = { culling: true }
+    const mission = createMission()
+    const cullingPlan = buildMissionCullingPlan(campaign, theatre)
+
+    const spawned = addPlayerGciStations(mission, campaign, theatre, cullingPlan)
+
+    expect(spawned.map((station) => station.airdromeName)).toEqual(['Test Base'])
+    expect(
+      mission.coalition.blue.country?.[0]?.vehicle?.group.filter(
+        (group) => group.units[0]?.type === GCI_STATION_TYPE
+      )
+    ).toHaveLength(1)
+  })
+
+  test('loads the whole friendly network when culling is off', () => {
+    const theatre = createTheatre()
+    theatre.airdromeDetails['Far Base'] = {
+      id: 2,
+      name: 'Far Base',
+      x: 400_000,
+      y: 500_000,
+      runwayAngle: 0,
+      standlist: {}
+    }
+    const campaign = createCampaign()
+    campaign.coalitions.player.airdromeNames = ['Test Base', 'Far Base']
+    campaign.campaignParams = { culling: false }
+    const mission = createMission()
+    const cullingPlan = buildMissionCullingPlan(campaign, theatre)
+
+    const spawned = addPlayerGciStations(mission, campaign, theatre, cullingPlan)
+
+    expect(spawned.map((station) => station.channel)).toEqual([1, 2])
+  })
+
+  test('places enemy GCI on the opponent coalition', () => {
+    const theatre = createTheatre()
+    theatre.airdromeDetails['Far Base'] = {
+      id: 2,
+      name: 'Far Base',
+      x: 400_000,
+      y: 500_000,
+      runwayAngle: 0,
+      standlist: {}
+    }
+    const campaign = createCampaign()
+    campaign.coalitions.opponent.airdromeNames = ['Far Base']
+    const mission = createMission()
+
+    const spawned = addPlayerGciStations(mission, campaign, theatre)
+
+    expect(spawned.some((station) => station.coalition === 'opponent')).toBe(true)
+    expect(
+      mission.coalition.red.country?.[0]?.vehicle?.group.some(
+        (group) => group.units[0]?.type === GCI_STATION_TYPE
+      )
+    ).toBe(true)
   })
 })

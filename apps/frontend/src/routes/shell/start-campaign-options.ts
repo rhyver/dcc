@@ -1,4 +1,9 @@
-import { getAircraftDefinitions, scenarios } from '@dcc/data'
+import {
+  ESCALATION_FACTION_IDS,
+  getAircraftDefinitions,
+  isAircraftModInstalled,
+  scenarios
+} from '@dcc/data'
 import { schemas } from '@dcc/contracts'
 import * as z from 'zod'
 
@@ -8,11 +13,20 @@ export type PlayerSide = 'blue' | 'red'
 export type Scenario = (typeof scenarios)[number]
 export type Faction = z.infer<typeof schemas.faction>
 
+/** Default pairing for theatres that are not Cold War Germany. */
 export const factionIdsByEra: Record<CampaignEra, { player: string; opponent: string }> = {
   Korea: { player: 'usa-1952', opponent: 'russia-1955' },
   Vietnam: { player: 'usa-vietnam', opponent: 'russia-vietnam' },
   'Late CW': { player: 'usa-1977', opponent: 'russia-1971' },
   Modern: { player: 'usa-2004', opponent: 'russia-1996' }
+}
+
+export function factionIdsForEra(
+  era: CampaignEra,
+  theatreName?: string
+): { player: string; opponent: string } {
+  if (theatreName === 'Cold War Germany') return ESCALATION_FACTION_IDS[era]
+  return factionIdsByEra[era]
 }
 
 export function getScenarioCampaignDefaults(scenario: Scenario | undefined): {
@@ -21,7 +35,7 @@ export function getScenarioCampaignDefaults(scenario: Scenario | undefined): {
   opponentFactionId: string
 } {
   const era = scenario?.era != null && scenario.era !== 'WW2' ? scenario.era : 'Modern'
-  const eraDefaults = factionIdsByEra[era]
+  const eraDefaults = factionIdsForEra(era, scenario?.theatreName)
 
   return {
     era,
@@ -62,6 +76,16 @@ export const eraOptions: Array<{
   }
 ]
 
+export const escalationEraOption = {
+  id: 'Escalation' as const,
+  label: 'Escalation',
+  callsign: 'FULDA CLOCK',
+  description:
+    'Same German theatre. USAFE and GSFG start with 1950s kit and climb through Vietnam-era, Late Cold War and Modern on the campaign clock.'
+}
+
+export const eraMenuOptions = [...eraOptions, escalationEraOption]
+
 export function formatFactionLabel(faction: Faction) {
   return faction.year != null ? `${faction.name} // ${faction.year}` : faction.name
 }
@@ -84,12 +108,22 @@ export const getAircraftCatalog = () =>
     left.display_name.localeCompare(right.display_name)
   )
 
-export function getFactionAircraft(faction: Faction | undefined) {
+export function getAvailableAircraftCatalog(installedMods?: readonly string[]) {
+  const catalog = getAircraftCatalog()
+  if (!installedMods) return catalog
+  return catalog.filter((aircraft) => isAircraftModInstalled(aircraft.name, installedMods))
+}
+
+export function getFactionAircraft(
+  faction: Faction | undefined,
+  installedMods?: readonly string[]
+) {
   if (!faction) return []
 
   const rolesByAircraft = new Map<string, string[]>()
   for (const [role, aircraftNames] of Object.entries(faction.aircraftTypes)) {
     for (const aircraftName of aircraftNames) {
+      if (!isAircraftModInstalled(aircraftName, installedMods)) continue
       const roles = rolesByAircraft.get(aircraftName) ?? []
       roles.push(role)
       rolesByAircraft.set(aircraftName, roles)

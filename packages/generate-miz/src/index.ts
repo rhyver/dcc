@@ -1,6 +1,11 @@
 import { ensurePersistentGciEwrs, ensureSupercarriersForFlightGroups } from '@dcc/campaign'
 import { config, schemas } from '@dcc/contracts'
-import { factions, getAircraftDefinitions, setCampaignModAircraft } from '@dcc/data'
+import {
+  dcsMissionWeather,
+  factions,
+  getAircraftDefinitions,
+  setCampaignModAircraft
+} from '@dcc/data'
 import * as luaTable from '@dcc/lua-table'
 import AdmZip from 'adm-zip'
 import { err, ok, Result } from 'neverthrow'
@@ -9,11 +14,21 @@ import * as z from 'zod'
 import { addAwacsGroups } from './add-awacs-groups'
 import { addFlightGroups, type MissionFlightConfig } from './add-flight-groups'
 import { addGciStations, configureNativeGci } from './add-gci'
+import { addGermanyIads } from './add-germany-iads'
 import { addGroundGroups } from './add-ground-groups'
 import { addNavalGroups } from './add-naval-groups'
 import { addStructures } from './add-structures'
+import { type BubbleEntry, buildBubbleCatalogue } from './bubble-catalogue'
+import { createCareerTelemetryConfig } from './career-telemetry'
 import { getFrontlineSegments } from './frontline'
 import { buildIadsConfig, type MissionIadsConfig } from './iads'
+import {
+  addAmbientAirTraffic,
+  addSupplyConvoys,
+  createImmersionScriptConfig,
+  createSeededRandom,
+  type ImmersionScriptConfig
+} from './immersion'
 import { createKneeboardImages } from './kneeboard'
 import { dictionary, mapResource } from './l10n'
 import {
@@ -21,15 +36,19 @@ import {
   createDoScriptFileAction,
   createLoggedStartupAction,
   createTriggerFunction,
-  createTriggerFunctionMap
+  createTriggerFunctionMap,
+  fillTriggerGaps
 } from './mission-config-trigger'
 import { buildMissionCullingPlan, type MissionCullingManifest } from './mission-culling'
-import { options } from './options'
+import { forcedOptions, options } from './options'
 import { addRequiredModules } from './required-modules'
+import bubbleLuaScript from './scripts/bubble.lua?raw'
+import careerTelemetryLuaScript from './scripts/career-telemetry.lua?raw'
 import casLuaScript from './scripts/cas.lua?raw'
 import ctldLuaScript from './scripts/ctld.lua?raw'
 import dccIadsLuaScript from './scripts/dcc_iads.lua?raw'
 import ewrLuaScript from './scripts/ewr.lua?raw'
+import immersionLuaScript from './scripts/immersion.lua?raw'
 import mistLuaScript from './scripts/mist_4_5_126.lua?raw'
 import navigationLuaScript from './scripts/navigation.lua?raw'
 import skynetIadsLuaScript from './scripts/skynet-iads.lua?raw'
@@ -37,6 +56,8 @@ import splashDamageLuaScript from './scripts/splash_damage.lua?raw'
 import stateLuaScript from './scripts/state.lua?raw'
 import { warehouses } from './warehouses'
 
+export type { BubbleEntry } from './bubble-catalogue'
+export { buildBubbleCatalogue, formatBubbleCatalogueSource } from './bubble-catalogue'
 export { resolveAppIconPath, setAppIconPath } from './kneeboard-logo'
 export {
   createRouteMapViewport,
@@ -73,13 +94,17 @@ type MissionTriggerRule = {
 type MissionTriggerRules = Record<number, MissionTriggerRule>
 
 type MissionScriptConfig = {
+  careerTelemetry?: ReturnType<typeof createCareerTelemetryConfig>
   missionId: string
+  sortieId: string
   flightGroups: MissionFlightConfig[]
   carrierOps?: CarrierOpsConfig[]
   crashPilotSurvivalChance: number
   welcomeMessage?: MissionWelcomeMessage
   cullingManifest?: MissionCullingManifest
   magneticVariationDegrees?: number
+  immersion?: ImmersionScriptConfig
+  bubble?: BubbleEntry[]
 }
 
 type CarrierOpsConfig = {
@@ -116,7 +141,10 @@ function hasCustomClientAircraft(
   coalition: z.infer<typeof schemas.campaign.campaign>['coalitions']['player']
 ) {
   return coalition.flightGroups.some((flightGroup) => {
-    const factionAircraftTypes = coalition.aircraftTypes[flightGroup.task] ?? []
+    const factionAircraftTypes = schemas.resolveTaskAircraftTypes(
+      coalition.aircraftTypes,
+      flightGroup.task
+    )
 
     return flightGroup.aircrafts.some(
       (aircraft) => aircraft.client && !factionAircraftTypes.includes(aircraft.aircraftName)
@@ -164,7 +192,20 @@ export function configureMissionCountries(
 }
 
 function getStartupTriggerIndexes(ewrEnabled: boolean, iadsEnabled: boolean) {
-  return [1, 2, 3, 4, 5, 6, 10, 11, ...(ewrEnabled ? [7] : []), ...(iadsEnabled ? [8, 9] : [])]
+  return [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    10,
+    11,
+    12,
+    13,
+    ...(ewrEnabled ? [7] : []),
+    ...(iadsEnabled ? [8, 9] : [])
+  ]
 }
 
 function createIadsConfigScript(iadsConfig: MissionIadsConfig) {
@@ -213,8 +254,15 @@ function createWelcomeMessage(
     features.add('CSAR pilot status, smoke, and pickup')
   }
 
-  if (options.ewrEnabled && flightGroups.some((flight) => !flight.nativeGci)) {
-    features.add('EWR picture calls')
+  if (flightGroups.some((flightGroup) => flightGroup.client && flightGroup.nativeGci)) {
+    features.add('MiG-29 GCI (KRU) covering the theatre')
+  }
+
+  if (
+    options.ewrEnabled &&
+    flightGroups.some((flightGroup) => flightGroup.client && !flightGroup.nativeGci)
+  ) {
+    features.add('GCI picture calls')
   }
 
   if (options.carrierOpsEnabled) {
@@ -521,6 +569,7 @@ export async function generateMizFromCampaign(
   const iadsRequested = campaign.campaignParams?.iads !== false
   ensurePersistentGciEwrs(campaign, theatre)
 
+  const missionWeather = dcsMissionWeather(theatre, campaign.weather, campaign.time)
   const mission: z.infer<typeof schemas.dcs.mission> = {
     version: 23,
     theatre: theatre.dcsName ?? theatre.name,
@@ -543,42 +592,18 @@ export async function generateMizFromCampaign(
     map: createMissionMapConfig(theatre),
     goals: [],
     weather: {
-      name: 'Winter, clean sky',
+      name: 'DCC campaign weather',
       atmosphere_type: 0,
-      wind: {
-        at8000: {
-          speed: theatre.info.weather.wind.speed,
-          dir: theatre.info.weather.wind.direction
-        },
-        atGround: {
-          speed: theatre.info.weather.wind.speed,
-          dir: theatre.info.weather.wind.direction
-        },
-        at2000: {
-          speed: theatre.info.weather.wind.speed,
-          dir: theatre.info.weather.wind.direction
-        }
-      },
+      wind: missionWeather.wind,
       enable_dust: false,
       dust_density: 0,
-      qnh: 760,
+      qnh: missionWeather.qnh,
       groundTurbulence: 0,
       type_weather: 0,
-      season: { temperature: 20 },
-      visibility: { distance: 80000 },
-      clouds: {
-        density: 0,
-        thickness: 200,
-        preset: 'Preset2',
-        base: 2500,
-        iprecptns: 0
-      },
+      season: { temperature: missionWeather.temperature },
+      visibility: { distance: missionWeather.visibility },
+      clouds: missionWeather.clouds,
       cyclones: [],
-      name_ru: 'Лето. Штиль',
-      name_cn: '夏季 晴天+无风',
-      name_de: 'Sommer, Klar',
-      name_fr: 'Eté, ciel dégagé, vent nul',
-      name_es: 'Verano. Despejado',
       halo: { preset: 'auto' }
     },
     coalitions: {
@@ -681,6 +706,14 @@ export async function generateMizFromCampaign(
           'Scheduling welcome message',
           createDoScriptAction(createWelcomeMessageScript())
         ),
+        12: createLoggedStartupAction(
+          'Loading immersion',
+          createDoScriptFileAction('ResKey_Action_22')
+        ),
+        13: createLoggedStartupAction(
+          'Loading bubble',
+          createDoScriptFileAction('ResKey_Action_23')
+        ),
         ...(ewrEnabled
           ? {
               7: createLoggedStartupAction(
@@ -714,6 +747,8 @@ export async function generateMizFromCampaign(
         6: true,
         10: true,
         11: true,
+        12: true,
+        13: true,
         ...(ewrEnabled ? { 7: true } : {}),
         ...(iadsRequested ? { 8: true, 9: true } : {})
       },
@@ -726,6 +761,8 @@ export async function generateMizFromCampaign(
         6: 'return(true)',
         10: 'return(true)',
         11: 'return(true)',
+        12: 'return(true)',
+        13: 'return(true)',
         ...(ewrEnabled ? { 7: 'return(true)' } : {}),
         ...(iadsRequested ? { 8: 'return(true)', 9: 'return(true)' } : {})
       },
@@ -799,6 +836,22 @@ export async function generateMizFromCampaign(
         actions: { 1: { predicate: 'a_do_script', text: createWelcomeMessageScript() } },
         colorItem: '0x00ffffff'
       },
+      12: {
+        rules: {},
+        eventlist: '',
+        predicate: 'triggerStart',
+        comment: 'DCC Immersion',
+        actions: { 1: { predicate: 'a_do_script_file', file: 'ResKey_Action_22' } },
+        colorItem: '0x00ffffff'
+      },
+      13: {
+        rules: {},
+        eventlist: '',
+        predicate: 'triggerStart',
+        comment: 'DCC Live Bubble',
+        actions: { 1: { predicate: 'a_do_script_file', file: 'ResKey_Action_23' } },
+        colorItem: '0x00ffffff'
+      },
       ...(ewrEnabled
         ? {
             7: {
@@ -860,7 +913,8 @@ export async function generateMizFromCampaign(
     return err(groundGroupsResult.error)
   }
 
-  const iadsConfig = buildIadsConfig(mission, campaign)
+  const germanyIads = addGermanyIads(mission, campaign, theatre, cullingPlan)
+  const iadsConfig = buildIadsConfig(mission, campaign, theatre, germanyIads)
   if (iadsRequested && !iadsConfig) {
     delete (mission.trig as MissionTriggerTables).actions[8]
     delete (mission.trig as MissionTriggerTables).actions[9]
@@ -878,20 +932,43 @@ export async function generateMizFromCampaign(
   if (flightGroupsResult.isErr()) {
     return err(flightGroupsResult.error)
   }
-  const gciStations = addGciStations(mission, campaign, theatre)
+  const gciStations = addGciStations(mission, campaign, theatre, cullingPlan)
   configureNativeGci(flightGroupsResult.value, campaign, gciStations)
   const carrierOps = createCarrierOpsConfig(campaign)
+  const nextMissionId = () => {
+    mission.currentKey += 1
+    return mission.currentKey
+  }
+  const immersionRandom = createSeededRandom(`${campaign.id}:${campaign.time.toISOString()}`)
+  addSupplyConvoys(mission, campaign, theatre, cullingPlan, nextMissionId)
+  const ambientSchedule = addAmbientAirTraffic(
+    mission,
+    campaign,
+    theatre,
+    cullingPlan,
+    nextMissionId,
+    immersionRandom
+  )
   const welcomeMessage = createWelcomeMessage(flightGroupsResult.value, {
     ewrEnabled,
     carrierOpsEnabled: carrierOps.length > 0
   })
+  const bubble = buildBubbleCatalogue(campaign, theatre, cullingPlan)
   const scriptConfig: MissionScriptConfig = {
+    ...(campaign.career?.sortie ? { careerTelemetry: createCareerTelemetryConfig(campaign) } : {}),
     missionId: campaign.id,
+    sortieId: campaign.activeSortieId ?? crypto.randomUUID(),
     flightGroups: flightGroupsResult.value,
     ...(carrierOps.length > 0 ? { carrierOps } : {}),
     crashPilotSurvivalChance: config.packages.CSAR.pilotSurvivalChance,
     ...(welcomeMessage ? { welcomeMessage } : {}),
-    ...(cullingPlan.enabled ? { cullingManifest: cullingPlan.manifest } : {}),
+    // The bubble omits ground groups even with culling off; without a manifest the debrief would
+    // read every omitted group as wiped out.
+    ...(cullingPlan.enabled || campaign.campaignParams?.worldMode === 'bubble'
+      ? { cullingManifest: cullingPlan.manifest }
+      : {}),
+    ...(bubble.length > 0 ? { bubble } : {}),
+    immersion: createImmersionScriptConfig(campaign, mission, ambientSchedule),
     ...(theatre.info.magneticVariationDegrees != null
       ? { magneticVariationDegrees: theatre.info.magneticVariationDegrees }
       : {})
@@ -947,6 +1024,15 @@ export async function generateMizFromCampaign(
   }
 
   addFrontlineDrawings(mission, campaign, theatre)
+  fillTriggerGaps(mission.trig as MissionTriggerTables, mission.trigrules as MissionTriggerRules)
+
+  const forced = forcedOptions(campaign)
+  if (Object.keys(forced).length > 0) {
+    mission.forcedOptions = {
+      ...(mission.forcedOptions as Record<string, unknown> | undefined),
+      ...forced
+    }
+  }
   addRequiredModules(mission)
 
   const missionLuaResult = luaTable.stringify(mission, { mixedKeyTypes: true })
@@ -1011,12 +1097,17 @@ export async function generateMizFromCampaign(
   zip.addFile('l10n/DEFAULT/dictionary', Buffer.from('dictionary = ' + dictionaryLua, 'utf-8'))
   zip.addFile('l10n/DEFAULT/mapResource', Buffer.from('mapResource = ' + mapResourceLua, 'utf-8'))
   zip.addFile('l10n/DEFAULT/mist.lua', Buffer.from(mistLuaScript, 'utf-8'))
-  zip.addFile('l10n/DEFAULT/state.lua', Buffer.from(stateLuaScript, 'utf-8'))
+  zip.addFile(
+    'l10n/DEFAULT/state.lua',
+    Buffer.from(`${careerTelemetryLuaScript}\n${stateLuaScript}`, 'utf-8')
+  )
   zip.addFile('l10n/DEFAULT/ctld.lua', Buffer.from(ctldLuaScript, 'utf-8'))
   zip.addFile('l10n/DEFAULT/splash_damage.lua', Buffer.from(splashDamageLuaScript, 'utf-8'))
   zip.addFile('l10n/DEFAULT/cas.lua', Buffer.from(casLuaScript, 'utf-8'))
   zip.addFile('l10n/DEFAULT/ewr.lua', Buffer.from(ewrLuaScript, 'utf-8'))
   zip.addFile('l10n/DEFAULT/navigation.lua', Buffer.from(navigationLuaScript, 'utf-8'))
+  zip.addFile('l10n/DEFAULT/immersion.lua', Buffer.from(immersionLuaScript, 'utf-8'))
+  zip.addFile('l10n/DEFAULT/bubble.lua', Buffer.from(bubbleLuaScript, 'utf-8'))
   if (iadsConfig) {
     zip.addFile('l10n/DEFAULT/skynet-iads.lua', Buffer.from(skynetIadsLuaScript, 'utf-8'))
     zip.addFile('l10n/DEFAULT/dcc_iads.lua', Buffer.from(dccIadsLuaScript, 'utf-8'))

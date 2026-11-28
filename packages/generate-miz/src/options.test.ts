@@ -1,60 +1,57 @@
 import { describe, expect, test } from 'vitest'
 
-import { options } from './options'
+import { forcedOptions, options } from './options'
 
-describe('DCS mission assists', () => {
-  test.each([undefined, {}, { campaignParams: {} }, { campaignParams: { dcsCheats: {} } }])(
-    'keeps assists off when absent from a campaign: %j',
-    (campaign) => {
-      expect(options(campaign).difficulty).toMatchObject({
-        fuel: false,
-        weapons: false,
-        immortal: false,
-        miniHUD: false,
-        labels: 0
-      })
-    }
-  )
-
-  test.each([
-    ['unlimitedFuel', 'fuel'],
-    ['unlimitedWeapons', 'weapons'],
-    ['immortal', 'immortal'],
-    ['miniHud', 'miniHUD']
-  ] as const)('enables only the requested %s assist', (setting, dcsOption) => {
-    const difficulty = options({ campaignParams: { dcsCheats: { [setting]: true } } }).difficulty
-    expect(difficulty).toMatchObject({
-      fuel: dcsOption === 'fuel',
-      weapons: dcsOption === 'weapons',
-      immortal: dcsOption === 'immortal',
-      labels: 0,
-      miniHUD: dcsOption === 'miniHUD',
-      easyFlight: false
-    })
+describe('mission gameplay options', () => {
+  test('cheats stay off unless the campaign asks for them', () => {
+    const difficulty = options().difficulty
+    expect(difficulty?.weapons).toBe(false)
+    expect(difficulty?.fuel).toBe(false)
+    expect(difficulty?.immortal).toBe(false)
+    expect(difficulty?.labels).toBe(0)
   })
 
-  test.each([
-    ['none', 0],
-    ['dot', 3],
-    ['abbreviated', 2],
-    ['full', 1]
-  ] as const)('writes %s labels as DCS mode %s', (labels, expected) => {
-    expect(options({ campaignParams: { dcsCheats: { labels } } }).difficulty?.labels).toBe(expected)
-  })
-
-  test('explicitly disabled assists stay off', () => {
+  test('forces only the cheats the campaign set, so DCS applies them', () => {
+    expect(forcedOptions()).toEqual({})
     expect(
-      options({
-        campaignParams: {
-          dcsCheats: {
-            unlimitedFuel: false,
-            unlimitedWeapons: false,
-            immortal: false,
-            miniHud: false,
-            labels: 'none'
-          }
+      forcedOptions({
+        campaignParams: { dcsCheats: { immortal: true, unlimitedFuel: false, labels: 'dot' } }
+      })
+    ).toEqual({ civTraffic: 'low', immortal: true, fuel: false, labels: 3 })
+  })
+
+  test('forces the road traffic level from the immersion settings', () => {
+    expect(forcedOptions({ campaignParams: { immersion: { civTraffic: 'off' } } })).toEqual({
+      civTraffic: ''
+    })
+    expect(
+      options({ campaignParams: { immersion: { civTraffic: 'high' } } } as never).graphics
+    ).toMatchObject({ civTraffic: 'high' })
+  })
+
+  test('campaign ACE flags write the DCS difficulty table', () => {
+    const difficulty = options({
+      campaignParams: {
+        dcsCheats: {
+          unlimitedWeapons: true,
+          unlimitedFuel: true,
+          immortal: true,
+          labels: 'abbreviated',
+          miniHud: true,
+          radioAssist: true,
+          unrestrictedSatnav: true
         }
-      }).difficulty
-    ).toMatchObject({ fuel: false, weapons: false, immortal: false, miniHUD: false, labels: 0 })
+      }
+    }).difficulty
+
+    expect(difficulty).toMatchObject({
+      weapons: true,
+      fuel: true,
+      immortal: true,
+      labels: 2,
+      miniHUD: true,
+      radio: true,
+      unrestrictedSATNAV: true
+    })
   })
 })

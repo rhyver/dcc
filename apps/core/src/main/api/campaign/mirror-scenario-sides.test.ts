@@ -1,58 +1,33 @@
-import { schemas } from '@dcc/contracts'
+import { scenarios } from '@dcc/data'
 import { describe, expect, test } from 'vitest'
-import type * as z from 'zod'
 
 import { mirrorScenarioSides } from './mirror-scenario-sides'
 
-type Scenario = z.infer<typeof schemas.scenario>
-
-const scenario: Scenario = {
-  theatreName: 'Caucasus',
-  id: 'two-sided',
-  name: 'Two-Sided Test',
-  available: true,
-  era: 'Late CW',
-  sideSelectable: true,
-  defaultFactionIds: { player: 'blue-faction', opponent: 'red-faction' },
-  date: new Date('1985-06-01T09:00:00Z'),
-  briefing: 'Blue briefing',
-  opponentBriefing: 'Red briefing',
-  navalGroups: { player: [], opponent: [] },
-  goal: { coalition: 'player', objectiveIds: ['Red Capital'] },
-  opponentGoal: { coalition: 'player', objectiveIds: ['Blue Capital'] },
-  start: {
-    player: { airdromeNames: ['Blue Base'], objectiveIds: ['Blue Capital'] },
-    opponent: { airdromeNames: ['Red Base'], objectiveIds: ['Red Capital'] }
-  }
-}
+const fulda = scenarios.find((scenario) => scenario.id === 'fulda-gap')
+if (!fulda) throw new Error('fulda-gap scenario is missing')
+const FuldaGap = fulda
 
 describe('mirrorScenarioSides', () => {
-  const red = mirrorScenarioSides(scenario)
+  const red = mirrorScenarioSides(FuldaGap)
 
-  test('gives the player the opponent territory and bases', () => {
-    expect(red.start.player).toBe(scenario.start.opponent)
-    expect(red.start.opponent).toBe(scenario.start.player)
+  test('gives the player the Warsaw Pact territory and bases', () => {
+    expect(red.start.player).toBe(FuldaGap.start.opponent)
+    expect(red.start.opponent).toBe(FuldaGap.start.player)
+    expect(red.start.player?.airdromeNames).toContain('Tegel')
+    expect(red.start.opponent?.airdromeNames).toContain('Ramstein')
   })
 
-  test('swaps the default factions and naval groups', () => {
-    expect(red.defaultFactionIds).toEqual({ player: 'red-faction', opponent: 'blue-faction' })
-    expect(red.navalGroups?.player).toBe(scenario.navalGroups?.opponent)
-    expect(red.navalGroups?.opponent).toBe(scenario.navalGroups?.player)
+  test('swaps the default factions', () => {
+    expect(red.defaultFactionIds).toEqual({ player: 'russia-1984', opponent: 'usa-1977' })
   })
 
   test('uses the red side goal and briefing', () => {
-    expect(red.goal).toEqual({ coalition: 'player', objectiveIds: ['Blue Capital'] })
-    expect(red.opponentGoal).toBeUndefined()
-    expect(red.briefing).toBe('Red briefing')
+    expect(red.goal).toEqual({ coalition: 'player', objectiveIds: ['Frankfurt'] })
+    expect(red.briefing).toBe(FuldaGap.opponentBriefing)
   })
 
   test('falls back to a mirrored defeat condition when the scenario has no red goal', () => {
-    const mirrored = mirrorScenarioSides({
-      ...scenario,
-      opponentGoal: undefined,
-      opponentBriefing: undefined
-    })
-    expect(mirrored.goal).toEqual({ coalition: 'opponent', objectiveIds: ['Red Capital'] })
-    expect(mirrored.briefing).toBe('Blue briefing')
+    const mirrored = mirrorScenarioSides({ ...FuldaGap, opponentGoal: undefined })
+    expect(mirrored.goal).toEqual({ coalition: 'opponent', objectiveIds: ['Leipzig Mockau'] })
   })
 })

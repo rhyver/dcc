@@ -11,11 +11,13 @@ const sidcUnitCode = {
   infantry: 'UCI---',
   armamentProduction: 'IMG---',
   fuelStorage: 'USS3--',
+  oilPlatform: 'IUG---',
   powerPlant: 'IUE---',
   depot: 'IMV---',
   ammoDepot: 'IME---',
   commandCenter: 'UH1---',
   attack: 'MFA---',
+  bomber: 'MFB---',
   aew: 'MFRW--',
   fighter: 'MFF---',
   waypoint: 'MGPI--',
@@ -30,7 +32,10 @@ const sidcUnitCode = {
   hospital: 'IXH---',
   prison: 'UULC--',
   attackHelicopter: 'MHA---',
-  csar: 'MHH---'
+  csar: 'MHH---',
+  supply: 'USS---',
+  utilityHelicopter: 'MHU---',
+  cargoAirlift: 'MFC---'
 }
 
 type SidcUnitCodeKey = keyof typeof sidcUnitCode
@@ -41,6 +46,8 @@ function getUnitCode(item: z.infer<typeof schemas.MapItem>): SidcUnitCodeKey {
       switch (item.structureType) {
         case 'Fuel Storage':
           return 'fuelStorage'
+        case 'Oil Platform':
+          return 'oilPlatform'
         case 'Power Plant':
           return 'powerPlant'
         case 'Factory':
@@ -73,7 +80,7 @@ function getUnitCode(item: z.infer<typeof schemas.MapItem>): SidcUnitCodeKey {
         case 'CAS':
         case 'Pinpoint Strike':
         case 'Strategic Strike':
-          return 'attack'
+          return 'bomber'
         case 'CSAR':
           return 'csar'
         default:
@@ -96,10 +103,18 @@ function getUnitCode(item: z.infer<typeof schemas.MapItem>): SidcUnitCodeKey {
     }
     case 'Downed Pilot':
       return 'downedPilot'
+    case 'Convoy':
+      return item.kind === 'airlift'
+        ? 'cargoAirlift'
+        : item.kind === 'air'
+          ? 'utilityHelicopter'
+          : 'supply'
     case 'SAM':
       return 'airDefenceMissle'
     case 'EWR':
       return 'radar'
+    case 'GCI':
+      return 'commandCenter'
     case 'Naval Group':
       switch (item.role) {
         case 'carrier':
@@ -122,11 +137,14 @@ function getDomain(item: z.infer<typeof schemas.MapItem>): 'air' | 'ground' | 's
     case 'Airdrome':
     case 'SAM':
     case 'EWR':
+    case 'GCI':
     case 'Downed Pilot':
     case 'Ground Group':
       return 'ground'
     case 'Flight Group':
       return 'air'
+    case 'Convoy':
+      return item.kind === 'road' ? 'ground' : 'air'
     case 'Naval Group':
       return 'sea'
     default:

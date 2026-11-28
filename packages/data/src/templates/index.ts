@@ -21,9 +21,9 @@ export const templates = [
   RussiaVietnamTemplate,
   UsaColdWar,
   RussiaColdWar,
+  WestGermanyColdWar,
+  EastGermanyColdWar,
   UsaModern,
   RussiaModern,
-  FranceModern,
-  EastGermanyColdWar,
-  WestGermanyColdWar
+  FranceModern
 ]

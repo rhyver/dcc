@@ -1,7 +1,9 @@
 import { schemas } from '@dcc/contracts'
+import { getGermanyIadsSites, theatres } from '@dcc/data'
 import { describe, expect, test } from 'vitest'
 import * as z from 'zod'
 
+import { addGermanyIads } from './add-germany-iads'
 import { buildIadsConfig } from './iads'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
@@ -265,4 +267,67 @@ describe('buildIadsConfig', () => {
     expect(buildIadsConfig(mission, campaign)).toBeNull()
     expect(mission.coalition.red.country?.[0]?.vehicle?.group).toHaveLength(0)
   })
+})
+
+test('Germany IADS does not depend on the optional native GCI network', () => {
+  const campaign = createCampaign()
+  campaign.coalitions.opponent.samGroups = []
+  campaign.coalitions.opponent.ewrGroups = []
+  campaign.campaignParams = { iads: true, gci: false, worldMode: 'bubble' }
+  const germany = theatres.find((theatre) => theatre.name === 'Cold War Germany')!
+  expect(buildIadsConfig(createMission(), campaign, germany)).not.toBeNull()
+})
+
+test('registers Fulda search radars and command posts exported for the opponent', () => {
+  const campaign = createCampaign()
+  campaign.era = 'Late CW'
+  campaign.coalitions.opponent.samGroups = []
+  campaign.coalitions.opponent.ewrGroups = []
+  campaign.germanyIadsDeadUnits = { 'EWR-2': ['EWR-2-1'] }
+  const germany = theatres.find((theatre) => theatre.name === 'Cold War Germany')!
+  const mission = createMission()
+  const sites = addGermanyIads(mission, campaign, germany)!
+  const config = buildIadsConfig(mission, campaign, germany, sites)!
+
+  expect(sites.opponentSamGroups).toBeGreaterThan(0)
+  expect(sites.commandCenters.length).toBeGreaterThan(0)
+  expect(config.commandCenters).toEqual(expect.arrayContaining(sites.commandCenters))
+  expect(config.ewrUnitNames).toContain('EWR-1-1')
+  expect(config.ewrUnitNames).not.toContain('EWR-2-1')
+  expect(config.ewrUnitNames).not.toContain('BEWR-1-1')
+  const exportedNames = mission.coalition.red.country?.[0]?.vehicle?.group.flatMap((group) =>
+    group.units.map((unit) => unit.name)
+  )
+  expect(exportedNames).toEqual(expect.arrayContaining(config.ewrUnitNames!))
+})
+
+test('does not transfer parked Fulda aircraft to the capturing coalition in mission exports', () => {
+  const campaign = createCampaign()
+  campaign.era = 'Late CW'
+  const parked = getGermanyIadsSites('Late CW').find((site) => site.id === 'Static A-10A-1')!
+  const germany = theatres.find((theatre) => theatre.name === 'Cold War Germany')!
+  const field = {
+    ...germany,
+    objectives: [{ name: 'Mendig', type: 'Frontline' as const, position: parked }]
+  }
+  const friendlyMission = createMission()
+  campaign.coalitions.player.objectiveIds = ['Mendig']
+  addGermanyIads(friendlyMission, campaign, field)
+  expect(
+    friendlyMission.coalition.blue.country?.[0]?.static?.group.some(
+      (group) => group.name === parked.id
+    )
+  ).toBe(true)
+
+  const capturedMission = createMission()
+  campaign.coalitions.player.objectiveIds = []
+  campaign.coalitions.opponent.objectiveIds = ['Mendig']
+  addGermanyIads(capturedMission, campaign, field)
+  for (const side of ['red', 'blue'] as const) {
+    expect(
+      capturedMission.coalition[side].country?.[0]?.static?.group.some(
+        (group) => group.name === parked.id
+      )
+    ).toBe(false)
+  }
 })

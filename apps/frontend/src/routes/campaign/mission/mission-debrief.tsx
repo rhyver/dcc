@@ -17,7 +17,8 @@ import { orpc } from '@/lib/orpc'
 import { cn } from '@/lib/utils'
 import { activeStore } from '@/stores/active'
 import { FlightGroupCard } from '../components/flight-group-card'
-import { CAUCASUS_DETAIL_MAX_ZOOM, offlineCaucasusMapStyle } from '../home/offline-map-style'
+import { CAUCASUS_DETAIL_MAX_ZOOM, getOfflineMapStyle } from '../home/offline-map-style'
+import { useAppTheme } from '@/lib/theme'
 
 type MissionState = z.infer<typeof schemas.missionState>
 type Campaign = z.infer<typeof schemas.campaign.campaign>
@@ -45,7 +46,16 @@ export type MissionDebrief = {
   missionState: MissionState
   clientFlightGroups: FlightGroup[]
   targetOutcomes: Record<string, TargetOutcome>
+  /** Career money, losses and damage from this mission. */
+  careerLines?: string[]
+  /** Falcon-style rating of each player flight, and the morale it left both sides on. */
+  ratings?: Array<{ callsign: string; task: string; rating: number; reasons: string[] }>
+  morale?: { player: number; opponent: number }
+  /** Logbook points, medals and promotions from this mission. */
+  logbookLines?: string[]
 }
+
+const RATING_NAMES = ['', 'Poor', 'Marginal', 'Average', 'Good', 'Excellent']
 
 function formatTime(date: Date | string) {
   const d = new Date(date)
@@ -134,7 +144,7 @@ function DebriefViewToggle({
           className={cn(
             'flex h-8 items-center gap-2 rounded px-3 text-xs font-semibold uppercase tracking-[0.12em] transition-colors',
             view === option
-              ? 'bg-[#00ddff]/15 text-[#00ddff] ring-1 ring-[#00ddff]/35'
+              ? 'bg-synthwave-cyan/15 text-synthwave-cyan ring-1 ring-synthwave-cyan/35'
               : 'text-white/45 hover:bg-white/5 hover:text-white/75'
           )}
           onClick={() => onViewChange(option)}
@@ -286,6 +296,7 @@ function getFallbackTargetOutcome(group: FlightGroup, missionState: MissionState
 }
 
 function MissionDebriefMap({ missionState }: { missionState: MissionState }) {
+  const theme = useAppTheme()
   const mapRef = useRef<MapRef | null>(null)
   const scenarioId = useSelector(activeStore, (state) => state.context.scenarioId)
   const scenarioQuery = useQuery(
@@ -363,7 +374,7 @@ function MissionDebriefMap({ missionState }: { missionState: MissionState }) {
         ref={mapRef}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
         initialViewState={initialViewState}
-        mapStyle={offlineCaucasusMapStyle}
+        mapStyle={getOfflineMapStyle(theme)}
         minZoom={3}
         maxZoom={CAUCASUS_DETAIL_MAX_ZOOM}
       >
@@ -427,8 +438,8 @@ export function MissionDebriefScreen({
     {
       side: 'blue',
       label: 'Blue Losses',
-      border: 'border-[#00ddff]/35',
-      accent: 'text-[#00ddff]',
+      border: 'border-synthwave-cyan/35',
+      accent: 'text-synthwave-cyan',
       icon: ShieldAlert
     },
     {
@@ -441,16 +452,16 @@ export function MissionDebriefScreen({
   ]
 
   return (
-    <div className="h-full overflow-hidden bg-[#0b0014] text-white">
+    <div className="h-full overflow-hidden bg-synthwave-dark text-white">
       <div
         className="fixed inset-0"
         style={{
           backgroundImage:
-            'linear-gradient(to right, rgba(0,221,255,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,51,102,0.08) 1px, transparent 1px)',
+            'linear-gradient(to right, color-mix(in srgb, var(--synthwave-cyan) 8%, transparent) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,51,102,0.08) 1px, transparent 1px)',
           backgroundSize: '44px 44px'
         }}
       />
-      <div className="fixed inset-x-0 bottom-0 h-[34vh] bg-gradient-to-t from-[#00ddff]/20 via-[#ff3366]/10 to-transparent" />
+      <div className="fixed inset-x-0 bottom-0 h-[34vh] bg-gradient-to-t from-synthwave-cyan/20 via-[#ff3366]/10 to-transparent" />
 
       <div className="relative z-10 flex h-full min-h-0 flex-col gap-5 p-6">
         <div className="flex items-start justify-between gap-4">
@@ -481,13 +492,13 @@ export function MissionDebriefScreen({
 
         {view === 'table' ? (
           <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-3">
-            <section className="flex min-h-[320px] flex-col rounded-lg border border-[#ff00aa]/35 bg-black/35 p-4 backdrop-blur-sm">
+            <section className="flex min-h-[320px] flex-col rounded-lg border border-synthwave-pink/35 bg-black/35 p-4 backdrop-blur-sm">
               <div className="mb-4 flex items-center gap-2">
-                <Plane className="h-5 w-5 text-[#ff00aa]" />
+                <Plane className="h-5 w-5 text-synthwave-pink" />
                 <span className="text-sm font-semibold uppercase tracking-[0.18em]">
                   Client Flights
                 </span>
-                <span className="ml-auto text-2xl font-black tabular-nums text-[#ff00aa]">
+                <span className="ml-auto text-2xl font-black tabular-nums text-synthwave-pink">
                   {clientFlightGroups.length}
                 </span>
               </div>
@@ -511,6 +522,52 @@ export function MissionDebriefScreen({
                     />
                   ))
                 )}
+                {debrief.ratings && debrief.ratings.length > 0 ? (
+                  <div className="rounded border border-synthwave-pink/30 bg-synthwave-pink/5 p-3">
+                    <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-synthwave-pink-soft">
+                      Mission rating
+                    </div>
+                    <ul className="space-y-1 text-sm text-white/80">
+                      {debrief.ratings.map((rating) => (
+                        <li key={rating.callsign}>
+                          <span className="font-semibold text-white">{rating.callsign}</span> (
+                          {rating.task}): {RATING_NAMES[rating.rating]}{' '}
+                          <span className="text-white/45">· {rating.reasons.join(', ')}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {debrief.morale ? (
+                      <div className="mt-2 text-xs text-white/50">
+                        Morale: ours {Math.round(debrief.morale.player)} · theirs{' '}
+                        {Math.round(debrief.morale.opponent)} (50 is even; higher fights harder)
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+                {debrief.logbookLines && debrief.logbookLines.length > 0 ? (
+                  <div className="rounded border border-amber-300/30 bg-amber-300/5 p-3">
+                    <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-amber-200">
+                      Logbook
+                    </div>
+                    <ul className="space-y-1 text-sm text-white/80">
+                      {debrief.logbookLines.map((line, index) => (
+                        <li key={index}>{line}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {debrief.careerLines && debrief.careerLines.length > 0 ? (
+                  <div className="rounded border border-synthwave-cyan/30 bg-synthwave-cyan/5 p-3">
+                    <div className="mb-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-synthwave-cyan">
+                      Career
+                    </div>
+                    <ul className="space-y-1 text-sm text-white/80">
+                      {debrief.careerLines.map((line, index) => (
+                        <li key={index}>{line}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </div>
             </section>
 

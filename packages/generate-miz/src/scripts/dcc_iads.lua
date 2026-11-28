@@ -105,7 +105,18 @@ local function setupIads(config)
     end
 
     local samSites = iads:addSAMSitesByPrefix(config.samPrefix or 'SAM-')
-    local ewRadars = iads:addEarlyWarningRadarsByPrefix(config.ewrPrefix or 'IADS-EWR-')
+    iads:addEarlyWarningRadarsByPrefix(config.ewrPrefix or 'IADS-EWR-')
+    local function addWarningRadar(unitName)
+        if Unit.getByName(unitName) and not iads:getEarlyWarningRadarByUnitName(unitName) then
+            return iads:addEarlyWarningRadar(unitName)
+        end
+    end
+
+    -- Authored unit names are also used for campaign loss tracking.
+    for _, unitName in ipairs(config.ewrUnitNames or {}) do
+        addWarningRadar(unitName)
+    end
+    local ewRadars = iads:getEarlyWarningRadars()
 
     configureRadarElements(samSites, powerSources, connectionNodes, config.alwaysOnSamTypes)
     configureRadarElements(ewRadars, powerSources, connectionNodes)
@@ -113,6 +124,48 @@ local function setupIads(config)
     iads:activate()
     DCC_IADS = DCC_IADS or {}
     DCC_IADS.red = iads
+    DCC_IADS.addBubbleSam = function(entry)
+        if entry.side ~= 'red' or iads:getSAMSiteByGroupName(entry.groupName) then return end
+        local ok, site = pcall(function() return iads:addSAMSite(entry.groupName) end)
+        if ok and site then
+            configureRadarElements({ site }, powerSources, connectionNodes, config.alwaysOnSamTypes)
+        end
+    end
+    DCC_IADS.removeBubbleSam = function(entry)
+        if entry.side ~= 'red' then return end
+        for index = #iads.samSites, 1, -1 do
+            local site = iads.samSites[index]
+            if site:getDCSName() == entry.groupName then
+                site:cleanUp()
+                table.remove(iads.samSites, index)
+            end
+        end
+        iads:buildRadarCoverage()
+    end
+    DCC_IADS.addBubbleEwr = function(entry)
+        if entry.side ~= 'red' then return end
+        for _, unit in ipairs(entry.units or {}) do
+            local ok, radar = pcall(addWarningRadar, unit.name)
+            if ok and radar then
+                configureRadarElements({ radar }, powerSources, connectionNodes)
+            end
+        end
+    end
+    DCC_IADS.removeBubbleEwr = function(entry)
+        if entry.side ~= 'red' then return end
+        local removed = false
+        for _, unit in ipairs(entry.units or {}) do
+            for index = #iads.earlyWarningRadars, 1, -1 do
+                local radar = iads.earlyWarningRadars[index]
+                if radar:getDCSName() == unit.name then
+                    radar:cleanUp()
+                    table.remove(iads.earlyWarningRadars, index)
+                    removed = true
+                end
+            end
+        end
+        if removed then iads:buildRadarCoverage() end
+    end
 
     debugLog(
         string.format(

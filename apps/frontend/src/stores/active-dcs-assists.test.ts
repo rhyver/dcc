@@ -36,6 +36,7 @@ describe('campaign DCS assists', () => {
     campaign.campaignParams = {
       culling: false,
       enemySkill: 'Excellent',
+      supplyMode: 'convoy',
       dcsCheats: {
         unlimitedFuel: true,
         unlimitedWeapons: true,
@@ -52,6 +53,7 @@ describe('campaign DCS assists', () => {
     expect(activeStore.getSnapshot().context.campaignParams).toEqual({
       culling: false,
       enemySkill: 'Excellent',
+      supplyMode: 'convoy',
       dcsCheats: {
         unlimitedFuel: false,
         unlimitedWeapons: true,

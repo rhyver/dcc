@@ -13,7 +13,7 @@ export const RUSSIA1984: z.infer<typeof schemas.faction> = {
     CAP: ['MiG-29A', 'MiG-29 Fulcrum', 'Su-27'],
     Escort: ['MiG-29A', 'MiG-29 Fulcrum', 'Su-27'],
     'Pinpoint Strike': ['Su-25', 'Su-27'],
-    'Strategic Strike': [],
+    'Strategic Strike': ['Tu-22M3'],
     CAS: ['Su-25', 'MiG-29 Fulcrum'],
     CSAR: ['Mi-8MT'],
     CASEVAC: ['Mi-8MT'],
@@ -28,8 +28,10 @@ export const RUSSIA1984: z.infer<typeof schemas.faction> = {
     Refueling: [],
     RescueHelo: ['Mi-8MT'],
     AFAC: [],
-    Intercept: ['MiG-29A', 'MiG-29 Fulcrum', 'Su-27']
+    Intercept: ['MiG-29A', 'MiG-29 Fulcrum', 'Su-27'],
+    Training: [],
+    ECM: []
   },
   color: 'red',
-  templateName: 'Russia - Modern'
+  templateName: 'East Germany - Cold War'
 }

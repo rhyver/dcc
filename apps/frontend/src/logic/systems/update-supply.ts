@@ -3,6 +3,9 @@ import { isSamOperational, scenarios, theatres } from '@dcc/data'
 import type * as z from 'zod'
 
 import { calculateDistance } from '../utils/calculate-distance'
+import { logisticsInterdictionAt } from './logistics-interdiction'
+import { supplyNodeLandmass } from './landmass'
+import { dispatchConvoy, hasSupplyHelicopters, moveConvoys } from './supply-convoys'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type Coalition = z.infer<typeof schemas.coalition>
@@ -19,7 +22,45 @@ const ROUTE_REPAIR_PER_TICK = 0.015
 const RECOVERING_BASE_OUTPUT_MULTIPLIER = 0.25
 const AIRDROME_SUPPLY_MAX = 10_000
 const AIRDROME_PRODUCTION_RATE = 20
+/**
+ * A depot has to keep launching after the first era. One CAP 2-ship spends about
+ * 280 fuel and 70 supply; the old pool only made 9 fuel an hour, so every
+ * airfield was depleted before Vietnam and only supply-exempt helicopters flew.
+ */
+const AIRDROME_SUSTAINED_PRODUCTION = 700
+const AIRDROME_LAUNCH_FLOOR = 0.2
 const OBJECTIVE_SUPPLY_MAX = 1_000
+const CAMPAIGN_HOUR_SECONDS = 3_600
+const CAMPAIGN_MINUTE_SECONDS = 60
+
+export function setCampaignSupplyMode(draft: Campaign, supplyMode: 'virtual' | 'convoy') {
+  if ((draft.campaignParams?.supplyMode ?? 'virtual') === supplyMode) return
+  draft.campaignParams ??= {}
+  draft.campaignParams.supplyMode = supplyMode
+  const productionRate =
+    supplyMode === 'convoy' ? AIRDROME_SUSTAINED_PRODUCTION : AIRDROME_PRODUCTION_RATE
+  for (const coalition of ['player', 'opponent'] as const) {
+    const side = draft.coalitions[coalition]
+    for (const name of side.airdromeNames) {
+      const supply = side.supplyNodes?.[name]
+      if (!supply) continue
+      supply.productionRate = productionRate
+      if (supply.fuel) supply.fuel.productionRate = productionRate * 0.45
+      if (supply.munitions) supply.munitions.productionRate = productionRate * 0.35
+      if (supply.repair) supply.repair.productionRate = productionRate * 0.2
+    }
+  }
+}
+
+/**
+ * Convoys are the supply model on every map. Saves that never chose a mode switch to them, which
+ * also moves airdromes to the sustained per-hour rate. Saves from the community fork already run
+ * at that rate; read as 'virtual', it would apply every second.
+ */
+export function migrateLegacySupplyMode(draft: Campaign) {
+  if (draft.campaignParams?.supplyMode) return
+  setCampaignSupplyMode(draft, 'convoy')
+}
 
 const DEFAULT_FLIGHT_LOGISTICS_COST = { fuel: 120, munitions: 80, repair: 30, supply: 60 }
 
@@ -27,6 +68,9 @@ const FLIGHT_LOGISTICS_COST: Partial<
   Record<FlightTask, { fuel: number; munitions: number; repair: number; supply: number }>
 > = {
   CAP: { fuel: 140, munitions: 20, repair: 20, supply: 35 },
+  Intercept: { fuel: 150, munitions: 25, repair: 20, supply: 35 },
+  'Fighter Sweep': { fuel: 160, munitions: 30, repair: 25, supply: 40 },
+  Training: { fuel: 80, munitions: 0, repair: 15, supply: 20 },
   'Pinpoint Strike': { fuel: 190, munitions: 140, repair: 35, supply: 75 },
   'Strategic Strike': { fuel: 520, munitions: 360, repair: 80, supply: 190 },
   SEAD: { fuel: 210, munitions: 170, repair: 40, supply: 85 },
@@ -35,15 +79,26 @@ const FLIGHT_LOGISTICS_COST: Partial<
   Transport: { fuel: 160, munitions: 10, repair: 30, supply: 45 },
   Refueling: { fuel: 240, munitions: 0, repair: 35, supply: 55 },
   AWACS: { fuel: 220, munitions: 0, repair: 35, supply: 50 },
-  'Ground Attack': { fuel: 180, munitions: 160, repair: 40, supply: 85 }
+  'Ground Attack': { fuel: 180, munitions: 160, repair: 40, supply: 85 },
+  'Runway Attack': { fuel: 200, munitions: 180, repair: 45, supply: 90 }
 }
 
 /**
- * Updates supply levels for all nodes (objectives + airdromes)
- * Runs every logic tick (1 second intervals)
+ * Updates supply levels for all nodes (objectives + airdromes).
+ * Runs every logic tick (1 second intervals).
+ * Production rate and route capacity are per campaign hour, so a sortie
+ * stays spent longer than one tick. Route repair is per campaign minute.
  */
-export function updateSupply(draft: Campaign, coalition: Coalition, delta = 1000): void {
+export function updateSupply(
+  draft: Campaign,
+  coalition: Coalition,
+  delta = 1000,
+  frozenConvoyIds?: ReadonlySet<string>
+): void {
   const timeFactor = Math.max(0, (delta * draft.timeMultiplier) / 1000)
+  const convoyMode = draft.campaignParams?.supplyMode === 'convoy'
+  const productionFactor = convoyMode ? timeFactor / CAMPAIGN_HOUR_SECONDS : timeFactor
+  const routeRepairFactor = convoyMode ? timeFactor / CAMPAIGN_MINUTE_SECONDS : timeFactor
   const theatre = getCampaignTheatre(draft)
   const supplyNodes = ensureSupplyNodes(draft, coalition)
   if (!supplyNodes) return
@@ -51,9 +106,9 @@ export function updateSupply(draft: Campaign, coalition: Coalition, delta = 1000
   const enemyCoalition: Coalition = coalition === 'player' ? 'opponent' : 'player'
 
   for (const [nodeId, supply] of Object.entries(supplyNodes)) {
-    ensureVirtualSupply(supply, isAirdromeNode(draft, coalition, nodeId))
+    ensureVirtualSupply(supply, isAirdromeNode(draft, coalition, nodeId), convoyMode)
     applyInfrastructurePressure(draft, coalition, nodeId, supply)
-    updateNodeSupply(supply, draft.time, timeFactor)
+    updateNodeSupply(supply, draft.time, productionFactor)
   }
 
   if (!theatre) return
@@ -64,21 +119,49 @@ export function updateSupply(draft: Campaign, coalition: Coalition, delta = 1000
     const destinationPosition = nodePositions.get(nodeId)
     if (!destinationPosition) continue
 
-    const source = findNearestLogisticsHub(supplyNodes, nodePositions, nodeId, destinationPosition)
+    const source = findNearestLogisticsHub(
+      supplyNodes,
+      nodePositions,
+      nodeId,
+      destinationPosition,
+      convoyMode ? (id, position) => supplyNodeLandmass(theatre, id, position) : undefined
+    )
     if (!source) continue
 
     const route = upsertRoute(supply, source.id, nodeId)
-    route.disruption = getRouteDisruption(
-      draft,
-      enemyCoalition,
-      source.position,
-      destinationPosition,
-      route,
-      timeFactor
+    route.disruption = Math.min(
+      0.9,
+      Math.max(
+        getRouteDisruption(
+          draft,
+          enemyCoalition,
+          source.position,
+          destinationPosition,
+          route,
+          routeRepairFactor
+        ),
+        supply.logistics?.interdiction ?? 0
+      )
     )
 
-    transferAlongRoute(source.supply, supply, route, timeFactor)
+    // Supply moves only inside convoys: the hub loads one per route and it has to arrive.
+    // Across water it is flown; before supply aircraft it is shipped without a convoy.
+    if (convoyMode && (!source.overWater || hasSupplyHelicopters(draft.era)))
+      dispatchConvoy({
+        draft,
+        coalition,
+        theatre,
+        route,
+        source,
+        destination: { id: nodeId, supply, position: destinationPosition },
+        overWater: source.overWater
+      })
+    else transferAlongRoute(source.supply, supply, route, productionFactor)
   }
+
+  if (convoyMode || draft.coalitions[coalition].supplyConvoys?.length)
+    moveConvoys(draft, coalition, timeFactor, frozenConvoyIds)
+  for (const supply of Object.values(supplyNodes)) updateSupplyStatus(supply)
 }
 
 function createBaselineSupply(isAirdrome: boolean): Supply {
@@ -107,16 +190,17 @@ function scalePoolCapacity(
   pool.productionRate = Math.max(pool.productionRate, productionRate)
 }
 
-function ensureAirdromeSupplyCapacity(supply: Supply): void {
+function ensureAirdromeSupplyCapacity(supply: Supply, convoyMode: boolean): void {
+  const productionRate = convoyMode ? AIRDROME_SUSTAINED_PRODUCTION : AIRDROME_PRODUCTION_RATE
   if (supply.max >= AIRDROME_SUPPLY_MAX) {
-    supply.productionRate = Math.max(supply.productionRate, AIRDROME_PRODUCTION_RATE)
+    supply.productionRate = Math.max(supply.productionRate, productionRate)
     return
   }
 
   const ratio = supply.max > 0 ? supply.current / supply.max : 0
   supply.max = AIRDROME_SUPPLY_MAX
   supply.current = Math.min(supply.max, Math.max(supply.current, supply.max * ratio))
-  supply.productionRate = Math.max(supply.productionRate, AIRDROME_PRODUCTION_RATE)
+  supply.productionRate = Math.max(supply.productionRate, productionRate)
 
   scalePoolCapacity(supply.fuel, supply.max * 0.45, supply.productionRate * 0.45)
   scalePoolCapacity(supply.munitions, supply.max * 0.35, supply.productionRate * 0.35)
@@ -140,7 +224,10 @@ function ensureSupplyNodes(draft: Campaign, coalition: Coalition): Record<string
 
   for (const airdromeName of coalitionData.airdromeNames) {
     supplyNodes[airdromeName] ??= createBaselineSupply(true)
-    ensureAirdromeSupplyCapacity(supplyNodes[airdromeName])
+    ensureAirdromeSupplyCapacity(
+      supplyNodes[airdromeName],
+      draft.campaignParams?.supplyMode === 'convoy'
+    )
   }
 
   for (const objectiveId of coalitionData.objectiveIds) {
@@ -191,7 +278,7 @@ function ensurePoolBounds(pool: SupplyPool, timeFactor: number): void {
   pool.current = Math.max(0, Math.min(pool.max, pool.current))
 }
 
-export function ensureVirtualSupply(supply: Supply, isAirdrome = false): void {
+export function ensureVirtualSupply(supply: Supply, isAirdrome = false, convoyMode = false): void {
   const currentRatio = supply.max > 0 ? supply.current / supply.max : 0
   const productionRate = supply.productionRate
 
@@ -214,6 +301,26 @@ export function ensureVirtualSupply(supply: Supply, isAirdrome = false): void {
     : DEFAULT_ROUTE_CAPACITY
   supply.logistics.repairRate ??= ROUTE_REPAIR_PER_TICK
   supply.logistics.interdiction ??= 0
+
+  if (!isAirdrome || !convoyMode) return
+
+  supply.productionRate = Math.max(supply.productionRate, AIRDROME_SUSTAINED_PRODUCTION)
+  scalePoolCapacity(supply.fuel, supply.max * 0.45, supply.productionRate * 0.45)
+  scalePoolCapacity(supply.munitions, supply.max * 0.35, supply.productionRate * 0.35)
+  scalePoolCapacity(supply.repair, supply.max * 0.2, supply.productionRate * 0.2)
+  raiseLaunchFloor(supply)
+}
+
+function raiseLaunchFloor(supply: Supply) {
+  const raise = (current: number, max: number) =>
+    max > 0 ? Math.max(current, max * AIRDROME_LAUNCH_FLOOR) : current
+  supply.current = raise(supply.current, supply.max)
+  if (supply.fuel) supply.fuel.current = raise(supply.fuel.current, supply.fuel.max)
+  if (supply.munitions) {
+    supply.munitions.current = raise(supply.munitions.current, supply.munitions.max)
+  }
+  if (supply.repair) supply.repair.current = raise(supply.repair.current, supply.repair.max)
+  updateSupplyStatus(supply)
 }
 
 function updateNodeSupply(supply: Supply, now: Date, timeFactor: number): void {
@@ -221,8 +328,9 @@ function updateNodeSupply(supply: Supply, now: Date, timeFactor: number): void {
     supply.logistics?.recoveryUntil && now < supply.logistics.recoveryUntil
       ? RECOVERING_BASE_OUTPUT_MULTIPLIER
       : 1
+  const interdictionMultiplier = 1 - (supply.logistics?.interdiction ?? 0)
 
-  supply.current += supply.productionRate * recoveryMultiplier * timeFactor
+  supply.current += supply.productionRate * recoveryMultiplier * interdictionMultiplier * timeFactor
   supply.current -= supply.consumptionRate * timeFactor
 
   supply.current = Math.max(0, Math.min(supply.max, supply.current))
@@ -252,6 +360,9 @@ function applyInfrastructurePressure(
     0
   )
   const health = totalBuildings > 0 ? aliveBuildings / totalBuildings : 1
+  if (supply.logistics) {
+    supply.logistics.interdiction = logisticsInterdictionAt(draft, coalition, nodeId)
+  }
   const hasFuel = relevantStructures.some((structure) => /fuel/i.test(structure.type))
   const hasMunitions = relevantStructures.some((structure) => /ammo|munition/i.test(structure.type))
   const hasRepair = relevantStructures.some((structure) =>
@@ -288,18 +399,23 @@ export function getSupplyStatus(percentage: number): Supply['status'] {
   return 'depleted'
 }
 
+/**
+ * The closest hub with stock to spare. Given landmasses, a hub on the destination's own land wins
+ * over a closer one across water.
+ */
 function findNearestLogisticsHub(
   supplyNodes: Record<string, Supply>,
   positions: Map<string, Position>,
   destinationId: string,
-  destinationPosition: Position
+  destinationPosition: Position,
+  landmassOf?: (nodeId: string, position: Position) => string
 ) {
-  let nearest: {
-    id: string
-    supply: Supply
-    position: Position
-  } | null = null
+  type Hub = { id: string; supply: Supply; position: Position; overWater: boolean }
+  const destinationLandmass = landmassOf?.(destinationId, destinationPosition)
+  let nearest: Hub | null = null
   let nearestDistance = Number.POSITIVE_INFINITY
+  let nearestOnLand: Hub | null = null
+  let nearestOnLandDistance = Number.POSITIVE_INFINITY
 
   for (const [nodeId, supply] of Object.entries(supplyNodes)) {
     if (nodeId === destinationId || supply.logistics?.hub !== true) continue
@@ -309,13 +425,19 @@ function findNearestLogisticsHub(
     if (!position) continue
 
     const distance = calculateDistance(position, destinationPosition)
+    const overWater =
+      destinationLandmass != null && landmassOf?.(nodeId, position) !== destinationLandmass
     if (distance < nearestDistance) {
       nearestDistance = distance
-      nearest = { id: nodeId, supply, position }
+      nearest = { id: nodeId, supply, position, overWater }
+    }
+    if (!overWater && distance < nearestOnLandDistance) {
+      nearestOnLandDistance = distance
+      nearestOnLand = { id: nodeId, supply, position, overWater }
     }
   }
 
-  return nearest
+  return nearestOnLand ?? nearest
 }
 
 function upsertRoute(supply: Supply, from: string, to: string): LogisticsRoute {
@@ -363,44 +485,6 @@ function getRouteDisruption(
     route.interdictedUntil && draft.time < route.interdictedUntil ? route.disruption : 0
   const repaired = Math.max(0, current - ROUTE_REPAIR_PER_TICK * timeFactor)
   return Math.min(0.85, Math.max(repaired, enemyInterdiction ? 0.65 : 0))
-}
-
-function transferPool(
-  sourcePool: SupplyPool | undefined,
-  destinationPool: SupplyPool | undefined,
-  amount: number
-) {
-  if (!sourcePool || !destinationPool || amount <= 0) return
-  const transferred = Math.min(
-    amount,
-    sourcePool.current,
-    destinationPool.max - destinationPool.current
-  )
-  sourcePool.current -= transferred
-  destinationPool.current += transferred
-}
-
-function transferAlongRoute(
-  source: Supply,
-  destination: Supply,
-  route: LogisticsRoute,
-  timeFactor: number
-): void {
-  const effectiveCapacity = route.capacity * (1 - route.disruption) * timeFactor
-  if (effectiveCapacity <= 0) return
-
-  const supplyTransfer = Math.min(
-    effectiveCapacity,
-    source.current,
-    destination.max - destination.current
-  )
-  source.current -= supplyTransfer
-  destination.current += supplyTransfer
-  transferPool(source.fuel, destination.fuel, effectiveCapacity * 0.45)
-  transferPool(source.munitions, destination.munitions, effectiveCapacity * 0.35)
-  transferPool(source.repair, destination.repair, effectiveCapacity * 0.2)
-  updateSupplyStatus(source)
-  updateSupplyStatus(destination)
 }
 
 /**
@@ -483,4 +567,42 @@ export function spendFlightLogistics(
   }
   if (supply.repair) supply.repair.current = Math.max(0, supply.repair.current - cost.repair)
   updateSupplyStatus(supply)
+}
+
+function transferPool(
+  sourcePool: SupplyPool | undefined,
+  destinationPool: SupplyPool | undefined,
+  amount: number
+) {
+  if (!sourcePool || !destinationPool || amount <= 0) return
+  const transferred = Math.min(
+    amount,
+    sourcePool.current,
+    destinationPool.max - destinationPool.current
+  )
+  sourcePool.current -= transferred
+  destinationPool.current += transferred
+}
+
+function transferAlongRoute(
+  source: Supply,
+  destination: Supply,
+  route: LogisticsRoute,
+  timeFactor: number
+): void {
+  const effectiveCapacity = route.capacity * (1 - route.disruption) * timeFactor
+  if (effectiveCapacity <= 0) return
+
+  const supplyTransfer = Math.min(
+    effectiveCapacity,
+    source.current,
+    destination.max - destination.current
+  )
+  source.current -= supplyTransfer
+  destination.current += supplyTransfer
+  transferPool(source.fuel, destination.fuel, effectiveCapacity * 0.45)
+  transferPool(source.munitions, destination.munitions, effectiveCapacity * 0.35)
+  transferPool(source.repair, destination.repair, effectiveCapacity * 0.2)
+  updateSupplyStatus(source)
+  updateSupplyStatus(destination)
 }

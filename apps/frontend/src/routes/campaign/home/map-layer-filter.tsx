@@ -11,17 +11,22 @@ const layerOptions: Array<{ key: MapLayerKey; label: string }> = [
   { key: 'flights', label: 'Flights' },
   { key: 'ground', label: 'Ground forces' },
   { key: 'naval', label: 'Naval groups' },
+  { key: 'convoys', label: 'Supply convoys' },
   { key: 'structures', label: 'Structures' },
   { key: 'sam', label: 'SAMs' },
   { key: 'ewr', label: 'Radars' },
+  { key: 'gci', label: 'GCI' },
   { key: 'pilots', label: 'Downed pilots' },
   { key: 'frontline', label: 'Frontline' },
   { key: 'samRange', label: 'SAM threat ranges' }
 ]
 
+/** Layer toggles in a portalled menu, so no map panel or card can clip or cover it. */
 export function MapLayerFilter() {
+  const showMissionFootprint = useSelector(uiStore, (state) => state.context.showMissionFootprint)
   const mapLayers = useSelector(uiStore, (state) => state.context.mapLayers)
-  const hasChanges = layerOptions.some(({ key }) => mapLayers[key] !== defaultMapLayers[key])
+  const isVisible = (key: MapLayerKey) => mapLayers[key] ?? defaultMapLayers[key]
+  const hasChanges = layerOptions.some(({ key }) => isVisible(key) !== defaultMapLayers[key])
 
   return (
     <DropdownMenu.Root modal={false}>
@@ -61,8 +66,8 @@ export function MapLayerFilter() {
             {layerOptions.map(({ key, label }) => (
               <DropdownMenu.CheckboxItem
                 key={key}
-                checked={mapLayers[key]}
-                disabled={key === 'samRange' && !mapLayers.sam}
+                checked={isVisible(key)}
+                disabled={key === 'samRange' && !isVisible('sam')}
                 onCheckedChange={(checked) =>
                   uiStore.trigger.setMapLayer({ layer: key, visible: checked === true })
                 }
@@ -78,6 +83,13 @@ export function MapLayerFilter() {
               </DropdownMenu.CheckboxItem>
             ))}
           </DropdownMenu.Group>
+          <DropdownMenu.CheckboxItem
+            checked={showMissionFootprint}
+            onCheckedChange={() => uiStore.trigger.toggleMissionFootprint()}
+            className="cursor-pointer rounded px-2 py-2 text-[11px]"
+          >
+            Mission footprint
+          </DropdownMenu.CheckboxItem>
           <DropdownMenu.Separator className="h-px bg-synthwave-cyan/15" />
           <DropdownMenu.Item
             disabled={!hasChanges}

@@ -3,6 +3,7 @@ import { app } from 'electron'
 import path from 'path'
 import { existsSync, promises as fs } from 'fs'
 import { schemas } from '@dcc/contracts'
+import { isAircraftModInstalled } from '@dcc/data'
 import {
   neverthrowParse,
   NotFoundError,
@@ -14,7 +15,11 @@ import {
   deleteFile
 } from '../../utils'
 import { createCampaign } from './create-campaign'
-import { generateMizFromCampaign } from '@dcc/generate-miz'
+import {
+  buildBubbleCatalogue,
+  formatBubbleCatalogueSource,
+  generateMizFromCampaign
+} from '@dcc/generate-miz'
 import { getScenarios } from '../data/get-scenarios'
 import { getTheatre } from '../data/get-theatre'
 import { syncDcsPersistenceForAppRuntime } from '../../dcs-persistence'
@@ -22,6 +27,7 @@ import { campaignsDir, stateFile } from '../../app-data'
 import { validateDcsInstallPath } from '../../dcs-install'
 import { ensureModAircraftLoaded } from '../mod-aircraft'
 import { collectCampaignModAircraft } from '@dcc/data'
+import { detectInstalledMods } from '../../dcs-mods'
 
 const missionStateFileName = 'dcc_state.json'
 console.log('stateFile', stateFile)
@@ -37,6 +43,7 @@ type AppSettings = {
   aiApiKey?: string
   aiModel?: string
   disableAutoUpdate?: boolean
+  theme?: 'synthwave' | 'tactical'
   lastViewPath?: string
   hasCompletedWelcome?: boolean
 }
@@ -387,7 +394,11 @@ const getSettings = pub.campaign.getSettings.handler(async () => {
   return {
     ...(state.settings ?? {}),
     detectedMissionExportPath: detectMissionExportDirectory(),
-    detectedDcsInstallPath: detectDcsInstallPath()
+    detectedDcsInstallPath: detectDcsInstallPath(),
+    installedMods: detectInstalledMods({
+      dcsInstallPath: state.settings?.dcsInstallPath,
+      missionExportPath: state.settings?.missionExportPath
+    })
   }
 })
 
@@ -429,6 +440,27 @@ export const generateMiz = pub.campaign.generateMiz.handler(async ({ input, erro
     })
   }
 
+  const installedMods = detectInstalledMods({
+    dcsInstallPath: state.settings?.dcsInstallPath,
+    missionExportPath: state.settings?.missionExportPath
+  })
+  const missingMods = [
+    ...new Set(
+      Object.values(input.coalitions).flatMap((coalition) =>
+        coalition.flightGroups.flatMap((group) =>
+          group.aircrafts.map((aircraft) => aircraft.aircraftName)
+        )
+      )
+    )
+  ].filter((name) => !isAircraftModInstalled(name, installedMods))
+  if (missingMods.length > 0) {
+    throw errors.NOT_FOUND({
+      data: {
+        message: `Install the missing DCS aircraft mods or change the affected flights: ${missingMods.join(', ')}`,
+        path: 'Mods/aircraft'
+      }
+    })
+  }
   const mizPath = path.join(downloadPath, 'dcc_mission.miz')
   const scenarios = getScenarios()
   const scenario = scenarios.find((s) => s.id === input.scenarioId)
@@ -476,6 +508,77 @@ export const loadMissionState = pub.campaign.loadMissionState.handler(async ({ e
   return readAndValidateMissionState(filePath, errors)
 })
 
+const bubbleCatalogueFileName = 'dcc_bubble.lua'
+
+/**
+ * Replace the file in one step, so the mission script never reads a half-written catalogue.
+ * Rename is atomic on one volume; if DCS holds the file open at that instant, fall back to a copy
+ * (bubble.lua keeps its last good catalogue when a read fails to parse).
+ */
+async function writeTextReplacing(filePath: string, contents: string) {
+  const tmpPath = `${filePath}.${process.pid}.tmp`
+  await fs.writeFile(tmpPath, contents, 'utf-8')
+  try {
+    await fs.rename(tmpPath, filePath)
+  } catch {
+    try {
+      await fs.copyFile(tmpPath, filePath)
+    } finally {
+      await fs.unlink(tmpPath).catch(() => undefined)
+    }
+  }
+}
+
+export const saveBubbleCatalogue = pub.campaign.saveBubbleCatalogue.handler(
+  async ({ input, errors }) => {
+    if (input.campaignParams?.worldMode !== 'bubble') {
+      return { written: false }
+    }
+
+    const state = await getState()
+    const statePath = getMissionStateSearchPaths(state.settings).find((candidate) =>
+      existsSync(candidate)
+    )
+    if (!statePath) {
+      return { written: false }
+    }
+
+    const scenarios = getScenarios()
+    const scenario = scenarios.find((entry) => entry.id === input.scenarioId)
+    const theatre = scenario ? getTheatre(scenario.theatreName) : undefined
+    if (!theatre) {
+      throw errors.FAILED_TO_WRITE_FILE({
+        data: { path: statePath, message: 'Theatre for the live bubble catalogue was not found' }
+      })
+    }
+
+    const source = formatBubbleCatalogueSource(
+      input.id,
+      buildBubbleCatalogue(input, theatre),
+      input.activeSortieId
+    )
+    if (source.isErr()) {
+      throw errors.FAILED_TO_WRITE_FILE({
+        data: { path: statePath, message: source.error.message }
+      })
+    }
+
+    const cataloguePath = path.join(path.dirname(statePath), bubbleCatalogueFileName)
+    try {
+      await writeTextReplacing(cataloguePath, source.value)
+    } catch (error) {
+      throw errors.FAILED_TO_WRITE_FILE({
+        data: {
+          path: cataloguePath,
+          message: error instanceof Error ? error.message : 'Failed to write the bubble catalogue'
+        }
+      })
+    }
+
+    return { written: true }
+  }
+)
+
 export const loadMissionStateFromFile = pub.campaign.loadMissionStateFromFile.handler(
   async ({ input, errors }) => {
     return readAndValidateMissionState(input.path, errors)
@@ -489,6 +592,7 @@ export const campaign = {
   generateMiz,
   loadMissionState,
   loadMissionStateFromFile,
+  saveBubbleCatalogue,
   listCampaigns,
   openCampaign,
   deleteCampaign,

@@ -21,6 +21,35 @@ const targets = [
 ]
 
 describe('home base and target selection', () => {
+  test.each(['nearest', 'farthest', 'random'] as const)(
+    'prioritizes reachable targets across bases with %s selection',
+    (preference) => {
+      const assignment = selectHomeBaseAndTarget({
+        homeBases,
+        targets: [
+          { target: { id: 'low', priority: 1 }, position: { x: 1_000, y: 0 } },
+          { target: { id: 'high', priority: 5 }, position: { x: 110_000, y: 0 } },
+          { target: { id: 'unreachable', priority: 10 }, position: { x: 500_000, y: 0 } }
+        ],
+        maxDistance: 20_000,
+        preference,
+        targetPriority: (target) => target.priority
+      })
+      expect(assignment?.target.id).toBe('high')
+      expect(assignment?.homeBase.name).toBe('Far')
+    }
+  )
+
+  test('excludes forbidden targets even when every reachable target is forbidden', () => {
+    expect(
+      selectHomeBaseAndTarget({
+        homeBases,
+        targets,
+        maxDistance: 120_000,
+        targetPriority: () => -Infinity
+      })
+    ).toBeNull()
+  })
   test('selects the nearest valid home base and target pair', () => {
     const assignment = selectHomeBaseAndTarget({
       homeBases,

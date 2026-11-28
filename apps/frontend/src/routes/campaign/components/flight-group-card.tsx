@@ -15,6 +15,7 @@ import { getAircraftDisplayName } from '@/lib/aircraft-display'
 import { cn } from '@/lib/utils'
 import { getAvailableClientSlots } from '@/logic/systems/client-slots'
 import { AircraftRosterFilterToggle } from './aircraft-roster-filter-toggle'
+import { PlayerParkingSelect } from './player-parking-select'
 
 type FlightGroup = z.infer<typeof schemas.flightGroup>
 
@@ -77,7 +78,7 @@ export function FlightGroupCard({
     aircraftTypeOptions.length > 0 &&
     onAircraftTypeChange
   const targetOutcomeTone = targetOutcome?.complete
-    ? 'text-cyan-300'
+    ? 'text-highlight-300'
     : targetOutcome?.label === 'Target damaged'
       ? 'text-amber-300'
       : 'text-red-300'
@@ -92,10 +93,10 @@ export function FlightGroupCard({
             : 'border-amber-400/40 bg-amber-400/7 hover:bg-amber-400/12'
           : selected
             ? hasClients
-              ? 'border-cyan-400 bg-cyan-500/20 shadow-[inset_0_2px_8px_rgba(0,0,0,0.35),0_0_20px_rgba(34,211,238,0.16)]'
-              : 'border-synthwave-pink bg-synthwave-pink/20 shadow-[inset_0_2px_8px_rgba(0,0,0,0.35),0_0_20px_rgba(255,0,170,0.16)]'
+              ? 'border-highlight-400 bg-highlight-500/20 shadow-[inset_0_2px_8px_rgba(0,0,0,0.35),0_0_20px_color-mix(in_srgb,var(--synthwave-cyan)_16%,transparent)]'
+              : 'border-synthwave-pink bg-synthwave-pink/20 shadow-[inset_0_2px_8px_rgba(0,0,0,0.35),0_0_20px_color-mix(in_srgb,var(--synthwave-pink)_16%,transparent)]'
             : hasClients
-              ? 'border-cyan-400/30 bg-cyan-500/10 hover:border-cyan-400/45 hover:bg-cyan-500/16'
+              ? 'border-highlight-400/30 bg-highlight-500/10 hover:border-highlight-400/45 hover:bg-highlight-500/16'
               : 'border-synthwave-pink/16 bg-synthwave-pink/[0.055] hover:border-synthwave-pink/34 hover:bg-synthwave-pink/10'
       )}
       onClick={onClick}
@@ -106,7 +107,10 @@ export function FlightGroupCard({
         <div className="flex flex-col gap-0.5">
           <div className="flex items-center gap-2">
             <span
-              className={cn('text-sm font-medium', hasClients ? 'text-cyan-300' : 'text-primary')}
+              className={cn(
+                'text-sm font-medium',
+                hasClients ? 'text-highlight-300' : 'text-primary'
+              )}
             >
               {group.callsign}
             </span>
@@ -143,7 +147,7 @@ export function FlightGroupCard({
                 : 'Aircraft'}
             </span>
             <div
-              className={cn('flex items-center gap-1', hasClients && 'text-cyan-300')}
+              className={cn('flex items-center gap-1', hasClients && 'text-highlight-300')}
               title="Client slots"
             >
               <User className="h-3 w-3" />
@@ -176,29 +180,26 @@ export function FlightGroupCard({
             disabled={aircraftTypeDisabled}
           >
             <SelectTrigger
-              className="h-8 border-[#00ddff]/25 bg-black/35 text-xs text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:border-[#00ddff]/45 focus:ring-[#00ddff]/25 disabled:cursor-default disabled:opacity-55"
+              className="h-8 border-synthwave-cyan/25 bg-black/35 text-xs text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:border-synthwave-cyan/45 focus:ring-synthwave-cyan/25 disabled:cursor-default disabled:opacity-55"
               title="Aircraft type"
             >
               <SelectValue placeholder="Aircraft type">
                 {getAircraftDisplayName(selectedAircraftType)}
               </SelectValue>
             </SelectTrigger>
-            <SelectContent
-              className="border-[#00ddff]/25 bg-[#100019]/95 text-white shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur"
-              viewportClassName="!h-auto max-h-80"
-            >
+            <SelectContent className="border-synthwave-cyan/25 bg-synthwave-panel/95 text-white shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur">
               {aircraftTypeOptions.map((aircraftType) => (
                 <SelectItem
                   key={aircraftType}
                   value={aircraftType}
-                  className="text-xs focus:bg-[#00ddff]/15 focus:text-white"
+                  className="text-xs focus:bg-synthwave-cyan/15 focus:text-white"
                 >
                   {getAircraftDisplayName(aircraftType)}
                 </SelectItem>
               ))}
               {onShowAllAircraftTypesChange && (
                 <>
-                  <SelectSeparator className="bg-[#00ddff]/15" />
+                  <SelectSeparator className="bg-synthwave-cyan/15" />
                   <AircraftRosterFilterToggle
                     checked={showAllAircraftTypes}
                     onCheckedChange={onShowAllAircraftTypesChange}
@@ -234,14 +235,14 @@ export function FlightGroupCard({
                 <ToggleGroupItem
                   key={index}
                   value={index.toString()}
-                  className="tactical-button h-6 w-6 rounded-sm border-0 p-0 text-xs text-secondary data-[state=on]:text-cyan-300"
+                  className="tactical-button h-6 w-6 rounded-sm border-0 p-0 text-xs text-secondary data-[state=on]:text-highlight-300"
                 >
                   {index}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
           ) : (
-            <div className="inline-flex rounded-md shadow-[0_0_18px_rgba(255,0,170,0.14)]">
+            <div className="inline-flex rounded-md shadow-[0_0_18px_color-mix(in_srgb,var(--synthwave-pink)_14%,transparent)]">
               <button
                 type="button"
                 className={cn(
@@ -276,6 +277,14 @@ export function FlightGroupCard({
           )}
         </div>
       )}
+      {showClientControls && hasClients ? (
+        <div className="mt-2 border-t border-synthwave-pink/10 pt-2">
+          <PlayerParkingSelect
+            flightGroupId={group.id}
+            aircraftName={group.aircrafts.find((aircraft) => aircraft.client)?.aircraftName}
+          />
+        </div>
+      ) : null}
     </div>
   )
 }

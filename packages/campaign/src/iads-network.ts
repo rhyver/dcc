@@ -1,9 +1,12 @@
 import { schemas } from '@dcc/contracts'
 import {
-  campaignHasFulcrumClient,
+  campaignHasFulcrum,
+  campaignIadsEra,
   factions,
   GCI_PICTURE_RADAR_TYPES,
   GCI_RADAR_LINK_METERS,
+  getGermanyIadsSites,
+  isGermanyIadsTheatre,
   planCampaignGciStations,
   samTemplates
 } from '@dcc/data'
@@ -89,8 +92,15 @@ export function ensurePersistentIadsEwrs(campaign: Campaign, theatre: Theatre) {
 /** Seed the fork's reserve dishes once per field; losses remain authoritative EWR state. */
 export function ensurePersistentGciEwrs(campaign: Campaign, theatre: Theatre) {
   const planned = planCampaignGciStations(campaign, theatre)
+  // Germany's authored EW sites feed the KRU picture like campaign EWRs (see gciPictureAnchors).
+  const authoredEwrSites = isGermanyIadsTheatre(theatre.name)
+    ? getGermanyIadsSites(campaignIadsEra(campaign)).filter(
+        (site) =>
+          site.kind === 'ewr' && site.units.some((unit) => GCI_PICTURE_RADAR_TYPES.has(unit.type))
+      )
+    : []
   for (const coalition of ['player', 'opponent'] as const) {
-    if (coalition === 'player' && !campaignHasFulcrumClient(campaign)) continue
+    if (coalition === 'player' && !campaignHasFulcrum(campaign)) continue
     const state = campaign.coalitions[coalition]
     for (const station of planned[coalition]) {
       if (state.gciRadarSites?.includes(station.airdromeName)) continue
@@ -117,6 +127,11 @@ export function ensurePersistentGciEwrs(campaign: Campaign, theatre: Theatre) {
           (group) =>
             distance(group.position, station.position) <= GCI_RADAR_LINK_METERS &&
             group.units.some((unit) => GCI_PICTURE_RADAR_TYPES.has(unit.name))
+        ) ||
+        authoredEwrSites.some(
+          (site) =>
+            site.coalition === coalition &&
+            distance(site, station.position) <= GCI_RADAR_LINK_METERS
         )
       if (hasRadar) continue
 

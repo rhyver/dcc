@@ -1,8 +1,18 @@
 import { schemas } from '@dcc/contracts'
-import { isNativeGciEnabled } from '@dcc/data'
+import {
+  campaignGciEnabled,
+  campaignIadsEra,
+  germanyIadsControllingCoalition,
+  germanyIadsOwnersFromObjectives,
+  getGermanyIadsSites,
+  isGermanyIadsTheatre,
+  livingGermanyIadsSite
+} from '@dcc/data'
 import * as z from 'zod'
 
+import type { GermanyIadsMissionSites } from './add-germany-iads'
 import { resolveAiSkill } from './ai-skill'
+import { gciPictureAnchors } from './gci-anchors'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type Mission = z.infer<typeof schemas.dcs.mission>
@@ -12,6 +22,7 @@ export type MissionIadsConfig = {
   name: string
   samPrefix: string
   ewrPrefix: string
+  ewrUnitNames?: string[]
   alwaysOnSamTypes: string[]
   commandCenters: string[]
   powerSources: string[]
@@ -24,7 +35,7 @@ function isEwrActive(
   campaign: Campaign,
   ewr: NonNullable<Campaign['coalitions']['player']['ewrGroups']>[number]
 ) {
-  return !ewr.destroyed && (!ewr.id.startsWith('gci-ewr-') || isNativeGciEnabled(campaign))
+  return !ewr.destroyed && (!ewr.id.startsWith('gci-ewr-') || campaignGciEnabled(campaign))
 }
 
 const INFRASTRUCTURE_TYPES = {
@@ -135,27 +146,64 @@ function collectAliveStructureUnitNames(
   return names
 }
 
-export function buildIadsConfig(mission: Mission, campaign: Campaign): MissionIadsConfig | null {
+export function buildIadsConfig(
+  mission: Mission,
+  campaign: Campaign,
+  theatre?: Parameters<typeof gciPictureAnchors>[1],
+  germanyIads?: GermanyIadsMissionSites | null
+): MissionIadsConfig | null {
   if (campaign.campaignParams?.iads === false) return null
   const hasLivingEwr =
     campaign.coalitions.opponent.ewrGroups?.some((ewr) => isEwrActive(campaign, ewr)) ?? false
-  if (campaign.coalitions.opponent.samGroups.length === 0 && !hasLivingEwr) return null
+  const ewrUnitNames = germanyIads?.opponentEwrUnitNames ?? []
+  let hasAuthoredIads = !!germanyIads?.opponentSamGroups || ewrUnitNames.length > 0
+  // The network must also start when every authored emitter will spawn later in the live bubble.
+  if (
+    !hasAuthoredIads &&
+    campaign.campaignParams?.worldMode === 'bubble' &&
+    theatre &&
+    isGermanyIadsTheatre(theatre.name)
+  ) {
+    const owners = germanyIadsOwnersFromObjectives(
+      theatre.objectives,
+      campaign.coalitions.player.objectiveIds,
+      campaign.coalitions.opponent.objectiveIds
+    )
+    hasAuthoredIads = getGermanyIadsSites(campaignIadsEra(campaign)).some(
+      (site) =>
+        (site.kind === 'sam' || site.kind === 'ewr') &&
+        germanyIadsControllingCoalition(site, owners) === 'opponent' &&
+        livingGermanyIadsSite(site, campaign.germanyIadsDeadUnits)
+    )
+  }
+  if (campaign.coalitions.opponent.samGroups.length === 0 && !hasLivingEwr && !hasAuthoredIads)
+    return null
 
-  addPersistentEwrGroups(mission, campaign, 'opponent')
+  const residentEwrIds = theatre ? gciPictureAnchors(campaign, theatre).ewrs : new Set<string>()
+  addPersistentEwrGroups(
+    mission,
+    campaign,
+    'opponent',
+    (ewr) => campaign.campaignParams?.worldMode !== 'bubble' || residentEwrIds.has(ewr.id)
+  )
 
   return {
     name: `DCC-${campaign.id}-red`,
     samPrefix: 'SAM-',
     ewrPrefix: IADS_EWR_PREFIX,
+    ...(ewrUnitNames.length > 0 ? { ewrUnitNames } : {}),
     // HAWK needs time to acquire and track fast, low-level Harriers. Skynet's default kill-zone
     // wake-up leaves the radar dark until those aircraft are already at the edge of weapon range.
     alwaysOnSamTypes: campaign.scenarioId === 'falklands-1982' ? ['Hawk'] : [],
-    commandCenters: collectAliveStructureUnitNames(
-      mission,
-      campaign,
-      'opponent',
-      INFRASTRUCTURE_TYPES.commandCenters
-    ),
+    commandCenters: [
+      ...collectAliveStructureUnitNames(
+        mission,
+        campaign,
+        'opponent',
+        INFRASTRUCTURE_TYPES.commandCenters
+      ),
+      ...(germanyIads?.commandCenters ?? [])
+    ],
     powerSources: collectAliveStructureUnitNames(
       mission,
       campaign,

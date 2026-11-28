@@ -1,26 +1,45 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from '@xstate/store/react'
+import { produce } from 'immer'
 import { useQuery } from '@tanstack/react-query'
-import { campaignHasFulcrumClient, isNativeGciEnabled, samTemplates } from '@dcc/data'
-import { ArrowLeft, ChevronDown, Clock, CloudSun, Plane, Sun, Target, Wind, X } from 'lucide-react'
+import { campaignGciEnabled, samTemplates } from '@dcc/data'
+import { ArrowLeft, ChevronDown, Clock, CloudSun, Plane, Target, X } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { schemas } from '@dcc/contracts'
 import type * as z from 'zod'
 
 import { activeStore, resetFlightGroupClientSelections } from '@/stores/active'
 import { hasFlightGroupTakenOff } from '@/logic/entities/flight-status'
+import {
+  aircraftCullingRadius,
+  cullingRadius,
+  longRangeSamMinRangeMeters,
+  resolveAircraftCullingRadiusMeters,
+  resolveCullingRadiusMeters,
+  resolveSamCullingRadiusMeters,
+  samCullingRadius
+} from '@dcc/contracts'
 import { coreClient, orpc } from '@/lib/orpc'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Switch } from '@/components/ui/switch'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import { getTaskAircraftTypeOptions } from '@/lib/aircraft-display'
 
 import { FlightGroupCard } from '../components/flight-group-card'
 import { MissionDebriefScreen, type MissionDebrief, type TargetOutcome } from './mission-debrief'
+import { canImportMissionState, isCurrentMissionState } from '@/logic/mission-state-identity'
+import { applyLiveSortie } from '@/logic/live-sortie'
 import { applyMissionStateUpdate } from './mission-state-update'
+import { ImmersionOptions } from '../components/immersion-options'
+import { AirActivityOptions } from '../components/air-activity-options'
+import { PackageSupport } from './package-support'
+import { WeatherBriefing } from './weather-briefing'
+import { applyCareerMission } from '@/logic/career/apply-career-mission'
+import { applyMissionRatings, rateClientFlight } from '@/logic/systems/morale'
+import { recordLogbookSorties } from '@/logic/systems/logbook'
 
-const KNOTS_PER_MS = 1.94384
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type FlightGroup = Campaign['coalitions']['player']['flightGroups'][number]
 type MissionState = z.infer<typeof schemas.missionState>
@@ -284,12 +303,6 @@ function formatTime(date: Date | string) {
   }).format(d)
 }
 
-function formatWindDirection(degrees: number) {
-  const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const
-  const index = Math.round(degrees / 45) % directions.length
-  return `${degrees.toFixed(0)}° ${directions[index]}`
-}
-
 type ZodIssue = {
   path?: Array<string | number>
   message?: string
@@ -415,6 +428,7 @@ export function Mission() {
   const scenarioId = useSelector(activeStore, (state) => state.context.scenarioId)
   const campaignEra = useSelector(activeStore, (state) => state.context.era)
   const campaignTime = useSelector(activeStore, (state) => state.context.time)
+  const campaignWeather = useSelector(activeStore, (state) => state.context.weather)
   const timeMultiplier = useSelector(activeStore, (state) => state.context.timeMultiplier)
   const hotStart = useSelector(activeStore, (state) => state.context.campaignParams?.hotStart)
   const aiWingmanSpawn = useSelector(
@@ -422,6 +436,22 @@ export function Mission() {
     (state) => state.context.campaignParams?.aiWingmanSpawn ?? 'landOnly'
   )
   const culling = useSelector(activeStore, (state) => state.context.campaignParams?.culling ?? true)
+  const cullingRadiusMeters = useSelector(
+    activeStore,
+    (state) => state.context.campaignParams?.cullingRadius
+  )
+  const cullingRadiusKm = resolveCullingRadiusMeters(cullingRadiusMeters) / 1000
+  const cullingAircraftRadiusMeters = useSelector(
+    activeStore,
+    (state) => state.context.campaignParams?.cullingAircraftRadius
+  )
+  const cullingAircraftRadiusKm =
+    resolveAircraftCullingRadiusMeters(cullingAircraftRadiusMeters) / 1000
+  const cullingSamRadiusMeters = useSelector(
+    activeStore,
+    (state) => state.context.campaignParams?.cullingSamRadius
+  )
+  const cullingSamRadiusKm = resolveSamCullingRadiusMeters(cullingSamRadiusMeters) / 1000
   const enemySkill = useSelector(
     activeStore,
     (state) => state.context.campaignParams?.enemySkill ?? 'default'
@@ -430,10 +460,7 @@ export function Mission() {
   const fixedEnemySkill = enemySkill === 'Random' ? lastFixedEnemySkill : enemySkill
   const dcsAssists = useSelector(activeStore, (state) => state.context.campaignParams?.dcsCheats)
   const ewr = useSelector(activeStore, (state) => state.context.campaignParams?.ewr ?? true)
-  const hasFulcrumClient = useSelector(activeStore, (state) =>
-    campaignHasFulcrumClient(state.context)
-  )
-  const gci = useSelector(activeStore, (state) => isNativeGciEnabled(state.context))
+  const gci = useSelector(activeStore, (state) => campaignGciEnabled(state.context))
   const iads = useSelector(activeStore, (state) => state.context.campaignParams?.iads ?? true)
   const exactTarget = useSelector(
     activeStore,
@@ -479,7 +506,6 @@ export function Mission() {
     [playerFlightGroups]
   )
 
-  const weather = theatreQuery.data?.info.weather
   const scenario = scenarioQuery.data
   const displayedEra = campaignEra ?? scenario?.era
   const displayedEraLabel = displayedEra ? formatEra(displayedEra) : null
@@ -489,7 +515,7 @@ export function Mission() {
     if (isGenerating) return
     setIsGenerating(true)
     try {
-      activeStore.trigger.prepareGciNetwork()
+      activeStore.trigger.prepareMissionExport()
       const campaign = activeStore.getSnapshot().context
       await coreClient.campaign.saveActiveCampaign(campaign)
       await coreClient.campaign.generateMiz(campaign)
@@ -504,7 +530,7 @@ export function Mission() {
   }
 
   useEffect(() => {
-    if (!isGenerated || isMissionStateReady) {
+    if (!isGenerated || debrief) {
       return
     }
 
@@ -512,9 +538,19 @@ export function Mission() {
 
     const checkMissionState = async () => {
       try {
-        await coreClient.campaign.loadMissionState()
-        if (!cancelled) {
-          setIsMissionStateReady(true)
+        const missionState = await coreClient.campaign.loadMissionState()
+        if (cancelled) return
+        const current = activeStore.getSnapshot().context
+        if (!isCurrentMissionState(current, missionState)) return
+        setIsMissionStateReady(true)
+        const next = applyLiveSortie(current, missionState)
+        if (next !== current) {
+          activeStore.send({ type: 'loadCampaign', campaign: next })
+        }
+        if (next.campaignParams?.worldMode === 'bubble') {
+          void coreClient.campaign.saveBubbleCatalogue(next).catch(() => {
+            // The mission script keeps the last catalogue it could read.
+          })
         }
       } catch {
         // The state file is expected to be missing or stale until DCS writes this mission's result.
@@ -524,13 +560,13 @@ export function Mission() {
     void checkMissionState()
     const interval = window.setInterval(() => {
       void checkMissionState()
-    }, 1000)
+    }, 2000)
 
     return () => {
       cancelled = true
       window.clearInterval(interval)
     }
-  }, [isGenerated, isMissionStateReady])
+  }, [isGenerated, debrief])
 
   useEffect(() => {
     if (!toast) {
@@ -552,23 +588,51 @@ export function Mission() {
   const submitMissionState = async (missionState: MissionState) => {
     setIsMissionStateReady(true)
     const currentCampaign = activeStore.getSnapshot().context
+    if (!canImportMissionState(currentCampaign, missionState))
+      throw new Error('This sortie is stale or has already been imported.')
     const debriefClientFlightGroups = clientFlightGroups
-    const updatedCampaign = resetFlightGroupClientSelections(
-      applyMissionStateUpdate(currentCampaign, missionState)
-    )
+    const appliedCampaign = applyMissionStateUpdate(currentCampaign, missionState)
     const targetOutcomes = buildTargetOutcomes(
       debriefClientFlightGroups,
       currentCampaign,
-      updatedCampaign,
+      appliedCampaign,
       missionState
     )
+    const careerSortie = currentCampaign.career?.sortie
+    const career = applyCareerMission(appliedCampaign, missionState, {
+      taskCompleted: careerSortie
+        ? targetOutcomes[careerSortie.flightGroupId]?.complete === true
+        : false
+    })
+    const ratings = debriefClientFlightGroups.map((group) =>
+      rateClientFlight({
+        group,
+        missionState,
+        taskCompleted: targetOutcomes[group.id]?.complete === true,
+        at: career.campaign.time
+      })
+    )
+    let logbookLines: string[] = []
+    const ratedCampaign = produce(career.campaign, (draft) => {
+      applyMissionRatings(draft, ratings)
+      logbookLines = recordLogbookSorties(
+        draft,
+        debriefClientFlightGroups.map((group, index) => ({ group, rating: ratings[index]! })),
+        missionState
+      )
+    })
+    const updatedCampaign = resetFlightGroupClientSelections(ratedCampaign)
     activeStore.send({ type: 'loadCampaign', campaign: updatedCampaign })
     await coreClient.campaign.saveActiveCampaign(updatedCampaign)
     setDebrief({
       submittedAt: updatedCampaign.time,
       missionState,
       clientFlightGroups: debriefClientFlightGroups,
-      targetOutcomes
+      targetOutcomes,
+      careerLines: career.lines,
+      ratings,
+      morale: updatedCampaign.morale,
+      logbookLines
     })
   }
 
@@ -617,7 +681,7 @@ export function Mission() {
   }
 
   return (
-    <div className="h-full overflow-hidden bg-[#0b0014]">
+    <div className="h-full overflow-hidden bg-synthwave-dark">
       {toast && (
         <div className="fixed right-6 top-24 z-50 w-[min(560px,calc(100vw-3rem))] rounded-lg border border-red-500/40 bg-red-950/90 text-red-100 shadow-[0_0_30px_rgba(255,0,0,0.35)] backdrop-blur">
           <div className="flex items-start justify-between gap-3 border-b border-red-500/30 px-4 py-3">
@@ -647,12 +711,12 @@ export function Mission() {
         className="fixed inset-0"
         style={{
           backgroundImage:
-            'linear-gradient(to right, rgba(255,0,170,0.1) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,0,170,0.1) 1px, transparent 1px)',
+            'linear-gradient(to right, color-mix(in srgb, var(--synthwave-pink) 10%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--synthwave-pink) 10%, transparent) 1px, transparent 1px)',
           backgroundSize: '40px 40px'
         }}
       />
       {/* Horizon glow */}
-      <div className="fixed inset-x-0 bottom-0 h-[30vh] bg-gradient-to-t from-[#ff00aa]/30 via-[#9900ff]/10 to-transparent" />
+      <div className="fixed inset-x-0 bottom-0 h-[30vh] bg-gradient-to-t from-synthwave-pink/30 via-synthwave-purple/10 to-transparent" />
 
       <div className="relative z-10 p-6 h-full flex flex-col gap-4">
         {/* Header */}
@@ -660,13 +724,13 @@ export function Mission() {
           <Button
             variant="outline"
             size="sm"
-            className="border-[#ff00aa]/40 text-[#ff00aa] hover:bg-[#ff00aa]/10 bg-transparent"
+            className="border-synthwave-pink/40 text-synthwave-pink hover:bg-synthwave-pink/10 bg-transparent"
             onClick={() => navigate('/')}
           >
             <ArrowLeft className="mr-2 h-4 w-4" /> Back
           </Button>
           <h1
-            className="text-2xl font-bold tracking-[0.2em] text-[#ff00aa]/80 uppercase"
+            className="text-2xl font-bold tracking-[0.2em] text-synthwave-pink/80 uppercase"
             style={{ fontFamily: 'system-ui', fontWeight: 800 }}
           >
             Mission Control
@@ -678,9 +742,9 @@ export function Mission() {
           {/* Left Column - Actions */}
           <div className="flex min-h-0 flex-col gap-4">
             {/* Step-by-step guide */}
-            <div className="flex min-h-0 flex-1 flex-col border border-[#ff00aa]/30 bg-[#ff00aa]/5 rounded-lg p-4 backdrop-blur-sm shadow-[0_0_20px_rgba(255,0,170,0.2)]">
+            <div className="flex min-h-0 flex-1 flex-col border border-synthwave-pink/30 bg-synthwave-pink/5 rounded-lg p-4 backdrop-blur-sm shadow-[0_0_20px_color-mix(in_srgb,var(--synthwave-pink)_20%,transparent)]">
               <div className="flex items-center gap-2 mb-4">
-                <Target className="h-4 w-4 text-[#ff00aa]" />
+                <Target className="h-4 w-4 text-synthwave-pink" />
                 <span className="text-sm font-semibold text-white">Mission Actions</span>
               </div>
 
@@ -694,7 +758,7 @@ export function Mission() {
                           'h-7 w-7 rounded-full border-2 text-xs flex items-center justify-center font-bold',
                           isGenerated
                             ? 'border-green-500/60 text-green-400'
-                            : 'border-[#ff00aa]/60 text-[#ff00aa]'
+                            : 'border-synthwave-pink/60 text-synthwave-pink'
                         )}
                       >
                         {isGenerated ? '\u2713' : '1'}
@@ -707,7 +771,7 @@ export function Mission() {
                     </p>
                     {!isGenerated && (
                       <div className="ml-10 space-y-3">
-                        <div className="border border-[#ff00aa]/20 rounded-lg bg-[#ff00aa]/5 p-3 flex items-center justify-between">
+                        <div className="border border-synthwave-pink/20 rounded-lg bg-synthwave-pink/5 p-3 flex items-center justify-between">
                           <div>
                             <div className="text-sm font-medium text-white">Hot Start</div>
                             <div className="text-sm text-white/40">
@@ -721,12 +785,89 @@ export function Mission() {
                             }
                           />
                         </div>
-                        <div className="overflow-hidden rounded-lg border border-[#ff00aa]/20 bg-[#ff00aa]/5">
+                        <div className="space-y-2 rounded-lg border border-synthwave-pink/20 bg-synthwave-pink/5 p-3">
+                          <div>
+                            <div className="text-sm font-medium text-white">Enemy AI skill</div>
+                            <div className="text-sm text-white/40">
+                              DCS skill for every enemy aircraft, SAM, ground unit and ship. Random
+                              lets DCS roll each unit separately
+                            </div>
+                          </div>
+                          <ToggleGroup
+                            type="single"
+                            value={enemySkill}
+                            variant="outline"
+                            size="sm"
+                            aria-label="Enemy AI skill"
+                            onValueChange={(value) => {
+                              if (!value) return
+                              activeStore.send({
+                                type: 'setEnemySkill',
+                                enemySkill: value === 'default' ? undefined : (value as EnemySkill)
+                              })
+                            }}
+                            className="flex-wrap justify-start"
+                          >
+                            <ToggleGroupItem
+                              value="default"
+                              aria-label="Keep the generator defaults per unit"
+                              className="border-synthwave-pink/25 bg-transparent text-white/55 hover:bg-synthwave-pink/10 hover:text-white data-[state=on]:bg-synthwave-pink/20 data-[state=on]:text-synthwave-pink-soft"
+                            >
+                              Default
+                            </ToggleGroupItem>
+                            <ToggleGroupItem
+                              value="Average"
+                              aria-label="Every enemy AI at Average skill"
+                              className="border-synthwave-pink/25 bg-transparent text-white/55 hover:bg-synthwave-pink/10 hover:text-white data-[state=on]:bg-synthwave-pink/20 data-[state=on]:text-synthwave-pink-soft"
+                            >
+                              Average
+                            </ToggleGroupItem>
+                            <ToggleGroupItem
+                              value="Good"
+                              aria-label="Every enemy AI at Good skill"
+                              className="border-synthwave-pink/25 bg-transparent text-white/55 hover:bg-synthwave-pink/10 hover:text-white data-[state=on]:bg-synthwave-pink/20 data-[state=on]:text-synthwave-pink-soft"
+                            >
+                              Good
+                            </ToggleGroupItem>
+                            <ToggleGroupItem
+                              value="High"
+                              aria-label="Every enemy AI at High skill"
+                              className="border-synthwave-pink/25 bg-transparent text-white/55 hover:bg-synthwave-pink/10 hover:text-white data-[state=on]:bg-synthwave-pink/20 data-[state=on]:text-synthwave-pink-soft"
+                            >
+                              High
+                            </ToggleGroupItem>
+                            <ToggleGroupItem
+                              value="Excellent"
+                              aria-label="Every enemy AI at Excellent skill"
+                              className="border-synthwave-pink/25 bg-transparent text-white/55 hover:bg-synthwave-pink/10 hover:text-white data-[state=on]:bg-synthwave-pink/20 data-[state=on]:text-synthwave-pink-soft"
+                            >
+                              Excellent
+                            </ToggleGroupItem>
+                            <ToggleGroupItem
+                              value="Random"
+                              aria-label="DCS rolls a random skill for each enemy AI unit"
+                              className="border-synthwave-pink/25 bg-transparent text-white/55 hover:bg-synthwave-pink/10 hover:text-white data-[state=on]:bg-synthwave-pink/20 data-[state=on]:text-synthwave-pink-soft"
+                            >
+                              Random
+                            </ToggleGroupItem>
+                          </ToggleGroup>
+                        </div>
+                        <div className="space-y-2 rounded-lg border border-synthwave-pink/20 bg-synthwave-pink/5 p-3">
+                          <div>
+                            <div className="text-sm font-medium text-white">Immersion</div>
+                            <div className="text-sm text-white/40">
+                              Ambient life around you; it follows the culling bands
+                            </div>
+                          </div>
+                          <ImmersionOptions />
+                        </div>
+                        <AirActivityOptions />
+                        <div className="overflow-hidden rounded-lg border border-synthwave-pink/20 bg-synthwave-pink/5">
                           <button
                             type="button"
                             onClick={() => setMissionOptionsOpen((open) => !open)}
                             aria-expanded={missionOptionsOpen}
-                            className="flex w-full items-center justify-between gap-3 p-3 text-left transition-colors hover:bg-[#ff00aa]/10"
+                            className="flex w-full items-center justify-between gap-3 p-3 text-left transition-colors hover:bg-synthwave-pink/10"
                           >
                             <div>
                               <div className="text-sm font-medium text-white">
@@ -738,13 +879,13 @@ export function Mission() {
                             </div>
                             <ChevronDown
                               className={cn(
-                                'h-4 w-4 shrink-0 text-[#ff00aa] transition-transform',
+                                'h-4 w-4 shrink-0 text-synthwave-pink transition-transform',
                                 missionOptionsOpen && 'rotate-180'
                               )}
                             />
                           </button>
                           {missionOptionsOpen && (
-                            <div className="space-y-3 border-t border-[#ff00aa]/15 p-3">
+                            <div className="space-y-3 border-t border-synthwave-pink/15 p-3">
                               <div className="space-y-2">
                                 <div className="flex items-center justify-between gap-3">
                                   <div>
@@ -831,13 +972,110 @@ export function Mission() {
                                 <div>
                                   <div className="text-sm font-medium text-white">Culling</div>
                                   <div className="text-sm text-white/40">
-                                    Remove distant units to improve performance
+                                    Off by default. When on, only the flight you are flying keeps a
+                                    corridor around its route
                                   </div>
                                 </div>
                                 <Switch
                                   checked={!!culling}
                                   onCheckedChange={(checked) =>
                                     activeStore.send({ type: 'setCulling', culling: checked })
+                                  }
+                                />
+                              </div>
+                              <div className={cn('space-y-2', !culling && 'opacity-50')}>
+                                <div className="flex items-center justify-between gap-3">
+                                  <div>
+                                    <div className="text-sm font-medium text-white">
+                                      Waypoint radius
+                                    </div>
+                                    <div className="text-sm text-white/40">
+                                      Width of the corridor around your route line
+                                    </div>
+                                  </div>
+                                  <span className="text-sm text-white/80">
+                                    {cullingRadiusKm} km
+                                  </span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min={cullingRadius.minMeters / 1000}
+                                  max={cullingRadius.maxMeters / 1000}
+                                  step={cullingRadius.stepMeters / 1000}
+                                  value={cullingRadiusKm}
+                                  disabled={!culling}
+                                  aria-label="Culling radius around waypoints"
+                                  className="w-full accent-synthwave-cyan"
+                                  onChange={(event) =>
+                                    activeStore.send({
+                                      type: 'setCullingRadius',
+                                      meters: Number(event.target.value) * 1000
+                                    })
+                                  }
+                                />
+                              </div>
+                              <div className={cn('space-y-2', !culling && 'opacity-50')}>
+                                <div className="flex items-center justify-between gap-3">
+                                  <div>
+                                    <div className="text-sm font-medium text-white">
+                                      Aircraft radius
+                                    </div>
+                                    <div className="text-sm text-white/40">
+                                      Much wider band for flights that pass near your route or could
+                                      come to intercept you
+                                    </div>
+                                  </div>
+                                  <span className="text-sm text-white/80">
+                                    {cullingAircraftRadiusKm} km
+                                  </span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min={aircraftCullingRadius.minMeters / 1000}
+                                  max={aircraftCullingRadius.maxMeters / 1000}
+                                  step={aircraftCullingRadius.stepMeters / 1000}
+                                  value={cullingAircraftRadiusKm}
+                                  disabled={!culling}
+                                  aria-label="Aircraft culling radius around the route"
+                                  className="w-full accent-[#ffb000]"
+                                  onChange={(event) =>
+                                    activeStore.send({
+                                      type: 'setCullingAircraftRadius',
+                                      meters: Number(event.target.value) * 1000
+                                    })
+                                  }
+                                />
+                              </div>
+                              <div className={cn('space-y-2', !culling && 'opacity-50')}>
+                                <div className="flex items-center justify-between gap-3">
+                                  <div>
+                                    <div className="text-sm font-medium text-white">
+                                      Long-range SAM radius
+                                    </div>
+                                    <div className="text-sm text-white/40">
+                                      Band for SAMs reaching {longRangeSamMinRangeMeters / 1000} km
+                                      or more (SA-2, SA-5, Hawk, Patriot), so they still cover your
+                                      route without loading every site on the map
+                                    </div>
+                                  </div>
+                                  <span className="text-sm text-white/80">
+                                    {cullingSamRadiusKm} km
+                                  </span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min={samCullingRadius.minMeters / 1000}
+                                  max={samCullingRadius.maxMeters / 1000}
+                                  step={samCullingRadius.stepMeters / 1000}
+                                  value={cullingSamRadiusKm}
+                                  disabled={!culling}
+                                  aria-label="Long-range SAM culling radius around the route"
+                                  className="w-full accent-synthwave-pink"
+                                  onChange={(event) =>
+                                    activeStore.send({
+                                      type: 'setCullingSamRadius',
+                                      meters: Number(event.target.value) * 1000
+                                    })
                                   }
                                 />
                               </div>
@@ -855,23 +1093,22 @@ export function Mission() {
                                   }
                                 />
                               </div>
-                              {hasFulcrumClient && (
-                                <div className="flex items-center justify-between gap-3">
-                                  <div>
-                                    <div className="text-sm font-medium text-white">KRU GCI</div>
-                                    <div className="text-sm text-white/40">
-                                      Add native interception guidance for the MiG-29A Fulcrum
-                                    </div>
+                              <div className="flex items-center justify-between gap-3">
+                                <div>
+                                  <div className="text-sm font-medium text-white">KRU GCI</div>
+                                  <div className="text-sm text-white/40">
+                                    Place KRU stations on both sides; MiG-29A Fulcrum clients get
+                                    the HUD intercept link
                                   </div>
-                                  <Switch
-                                    aria-label="KRU GCI"
-                                    checked={gci}
-                                    onCheckedChange={(checked) =>
-                                      activeStore.send({ type: 'setGci', gci: checked })
-                                    }
-                                  />
                                 </div>
-                              )}
+                                <Switch
+                                  aria-label="KRU GCI"
+                                  checked={gci}
+                                  onCheckedChange={(checked) =>
+                                    activeStore.send({ type: 'setGci', gci: checked })
+                                  }
+                                />
+                              </div>
                               <div className="flex items-center justify-between gap-3">
                                 <div>
                                   <div className="text-sm font-medium text-white">IADS</div>
@@ -1016,7 +1253,7 @@ export function Mission() {
                         <button
                           onClick={handleGenerate}
                           disabled={isGenerating}
-                          className="h-9 px-5 text-sm font-medium bg-[#ff00aa] text-white rounded hover:bg-[#ff00aa]/80 disabled:opacity-50 transition-colors shadow-[0_0_15px_rgba(255,0,170,0.5)]"
+                          className="h-9 px-5 text-sm font-medium bg-synthwave-pink text-white rounded hover:bg-synthwave-pink/80 disabled:opacity-50 transition-colors shadow-[0_0_15px_color-mix(in_srgb,var(--synthwave-pink)_50%,transparent)]"
                         >
                           {isGenerating ? 'Generating...' : 'Generate'}
                         </button>
@@ -1032,7 +1269,7 @@ export function Mission() {
                           'h-7 w-7 rounded-full border-2 text-xs flex items-center justify-center font-bold',
                           isMissionStateReady
                             ? 'border-green-500/60 text-green-400'
-                            : 'border-[#00ddff]/60 text-[#00ddff]'
+                            : 'border-synthwave-cyan/60 text-synthwave-cyan'
                         )}
                       >
                         {isMissionStateReady ? '\u2713' : '2'}
@@ -1049,7 +1286,7 @@ export function Mission() {
                         type="button"
                         onClick={handleSelectMissionStateFile}
                         disabled={isSubmitting}
-                        className="ml-10 text-sm font-medium text-[#00ddff]/80 underline-offset-4 transition-colors hover:text-[#00ddff] hover:underline disabled:pointer-events-none disabled:opacity-50"
+                        className="ml-10 text-sm font-medium text-synthwave-cyan/80 underline-offset-4 transition-colors hover:text-synthwave-cyan hover:underline disabled:pointer-events-none disabled:opacity-50"
                       >
                         Optional: select a mission state file manually
                       </button>
@@ -1059,7 +1296,7 @@ export function Mission() {
                   {/* Step 3: Submit results */}
                   <div className={cn('space-y-2', !isMissionStateReady && 'opacity-50')}>
                     <div className="flex items-center gap-3">
-                      <div className="h-7 w-7 rounded-full border-2 border-[#9900ff]/60 text-xs flex items-center justify-center font-bold text-[#9900ff]">
+                      <div className="h-7 w-7 rounded-full border-2 border-synthwave-purple/60 text-xs flex items-center justify-center font-bold text-synthwave-purple">
                         3
                       </div>
                       <span className="text-sm font-medium text-white">Submit Results</span>
@@ -1073,7 +1310,7 @@ export function Mission() {
                         <button
                           onClick={handleSubmitMissionState}
                           disabled={isSubmitting || !isMissionStateReady}
-                          className="h-9 px-5 text-sm font-medium bg-[#9900ff] text-white rounded hover:bg-[#9900ff]/80 disabled:opacity-50 transition-colors shadow-[0_0_15px_rgba(153,0,255,0.5)]"
+                          className="h-9 px-5 text-sm font-medium bg-synthwave-purple text-white rounded hover:bg-synthwave-purple/80 disabled:opacity-50 transition-colors shadow-[0_0_15px_color-mix(in_srgb,var(--synthwave-purple)_50%,transparent)]"
                         >
                           {isSubmitting ? 'Submitting...' : 'Submit Mission State'}
                         </button>
@@ -1086,9 +1323,9 @@ export function Mission() {
           </div>
 
           {/* Center Column - Flight Groups */}
-          <div className="flex min-h-0 min-w-0 flex-col rounded-lg border border-[#ff00aa]/30 bg-[#ff00aa]/5 p-4 backdrop-blur-sm">
+          <div className="flex min-h-0 min-w-0 flex-col rounded-lg border border-synthwave-pink/30 bg-synthwave-pink/5 p-4 backdrop-blur-sm">
             <div className="mb-3 flex shrink-0 items-center gap-2">
-              <Plane className="h-5 w-5 text-[#ff00aa]" />
+              <Plane className="h-5 w-5 text-synthwave-pink" />
               <span className="text-sm font-semibold text-white">Client Flights</span>
               <span className="ml-auto text-sm text-white/40">
                 {clientFlightGroups.length} groups
@@ -1102,20 +1339,26 @@ export function Mission() {
                     showAllAircraft ? undefined : playerAircraftTypes[group.task]
                   )
 
+                  const airborne = hasFlightGroupTakenOff(group, currentTime)
                   return (
-                    <FlightGroupCard
-                      key={group.id}
-                      group={group}
-                      isAirborne={hasFlightGroupTakenOff(group, currentTime)}
-                      showAircraftType
-                      aircraftTypeDisabled={isGenerated || isGenerating}
-                      aircraftTypeOptions={aircraftOptions}
-                      showAllAircraftTypes={showAllAircraft}
-                      onAircraftTypeChange={(aircraftType) =>
-                        handleAircraftTypeChange(group.id, aircraftType)
-                      }
-                      onShowAllAircraftTypesChange={setShowAllAircraft}
-                    />
+                    <div key={group.id} className="flex flex-col gap-1">
+                      <FlightGroupCard
+                        group={group}
+                        isAirborne={airborne}
+                        showAircraftType
+                        aircraftTypeDisabled={isGenerated || isGenerating}
+                        aircraftTypeOptions={aircraftOptions}
+                        showAllAircraftTypes={showAllAircraft}
+                        onAircraftTypeChange={(aircraftType) =>
+                          handleAircraftTypeChange(group.id, aircraftType)
+                        }
+                        onShowAllAircraftTypesChange={setShowAllAircraft}
+                      />
+                      <PackageSupport
+                        flightGroupId={group.id}
+                        disabled={airborne || isGenerated || isGenerating}
+                      />
+                    </div>
                   )
                 })}
               </div>
@@ -1126,76 +1369,47 @@ export function Mission() {
           <ScrollArea className="min-h-0">
             <div className="flex min-h-full flex-col gap-4 pr-4">
               {/* Time */}
-              <div className="border border-[#00ddff]/30 bg-[#00ddff]/5 rounded-lg p-4 backdrop-blur-sm">
+              <div className="border border-synthwave-cyan/30 bg-synthwave-cyan/5 rounded-lg p-4 backdrop-blur-sm">
                 <div className="flex items-center gap-2 mb-2">
-                  <Clock className="h-5 w-5 text-[#00ddff]" />
+                  <Clock className="h-5 w-5 text-synthwave-cyan" />
                   <span className="text-sm font-semibold text-white">Mission Time</span>
                 </div>
-                <div className="text-4xl font-bold text-[#00ddff] tabular-nums">
+                <div className="text-4xl font-bold text-synthwave-cyan tabular-nums">
                   {campaignTime ? formatTime(campaignTime) : '--:--'}
                 </div>
                 <div className="flex justify-between mt-2 text-sm text-white/50">
                   <span>UTC</span>
-                  <span className={timeMultiplier === 0 ? 'text-[#ff00aa]' : ''}>
+                  <span className={timeMultiplier === 0 ? 'text-synthwave-pink' : ''}>
                     x{timeMultiplier}
                   </span>
                 </div>
               </div>
 
               {/* Weather */}
-              <div className="flex-1 border border-[#9900ff]/30 bg-[#9900ff]/5 rounded-lg p-4 backdrop-blur-sm">
+              <div className="flex-1 border border-synthwave-purple/30 bg-synthwave-purple/5 rounded-lg p-4 backdrop-blur-sm">
                 <div className="flex items-center gap-2 mb-3">
-                  <CloudSun className="h-5 w-5 text-[#9900ff]" />
+                  <CloudSun className="h-5 w-5 text-synthwave-purple" />
                   <span className="text-sm font-semibold text-white">Weather</span>
                 </div>
-                {weather ? (
-                  <div className="space-y-3">
-                    <div className="flex justify-between items-center">
-                      <span className="flex items-center gap-2 text-sm text-white/50">
-                        <Sun className="h-4 w-4" /> Temp
-                      </span>
-                      <span className="text-sm text-white">
-                        {weather.temperature.mean.toFixed(0)}°C
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="flex items-center gap-2 text-sm text-white/50">
-                        <Wind className="h-4 w-4" /> Wind
-                      </span>
-                      <span className="text-sm text-white">
-                        {(weather.wind.speed * KNOTS_PER_MS).toFixed(0)} kt
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm text-white/50">Direction</span>
-                      <span className="text-sm text-white">
-                        {formatWindDirection(weather.wind.direction)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-sm text-white/50">Clouds</span>
-                      <span className="text-sm text-white">
-                        {Math.round(
-                          (weather.cloudCover.baseCloudCover + weather.cloudCover.seasonEffect) *
-                            100
-                        )}
-                        %
-                      </span>
-                    </div>
-                  </div>
+                {theatreQuery.data ? (
+                  <WeatherBriefing
+                    theatre={theatreQuery.data}
+                    weather={campaignWeather}
+                    time={currentTime}
+                  />
                 ) : (
                   <div className="text-sm text-white/40">Loading...</div>
                 )}
               </div>
 
               {/* Theatre Info */}
-              <div className="border border-[#ff00aa]/20 rounded-lg p-4 bg-black/30">
+              <div className="border border-synthwave-pink/20 rounded-lg p-4 bg-black/30">
                 <div className="text-sm font-bold text-white">
                   {scenario?.name ?? 'Active Mission'}
                 </div>
                 <div className="text-sm text-white/40 mt-1">{scenario?.theatreName ?? '—'}</div>
                 {displayedEraLabel && (
-                  <div className="text-sm text-[#ff00aa]/60 mt-1">{displayedEraLabel}</div>
+                  <div className="text-sm text-synthwave-pink/60 mt-1">{displayedEraLabel}</div>
                 )}
               </div>
             </div>

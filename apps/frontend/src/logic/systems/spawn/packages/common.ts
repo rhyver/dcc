@@ -110,12 +110,15 @@ export function selectHomeBaseAndTarget<T>({
   homeBases,
   targets,
   maxDistance,
-  preference = 'random'
+  preference = 'random',
+  targetPriority
 }: {
   homeBases: AirdromeSelection[]
   targets: LocatedTarget<T>[]
   maxDistance: number
   preference?: 'nearest' | 'farthest' | 'random'
+  /** Prefer the highest-ranked reachable targets; -Infinity excludes a target. */
+  targetPriority?: (target: T) => number
 }): { homeBase: AirdromeSelection; target: T; targetPosition: Position } | null {
   let preferredAssignment: {
     homeBase: AirdromeSelection
@@ -127,6 +130,7 @@ export function selectHomeBaseAndTarget<T>({
     homeBase: AirdromeSelection
     targets: Array<{ target: T; targetPosition: Position }>
   }> = []
+  let highestPriority = -Infinity
 
   for (const homeBase of homeBases) {
     const reachableTargets: Array<{ target: T; targetPosition: Position }> = []
@@ -134,6 +138,14 @@ export function selectHomeBaseAndTarget<T>({
     for (const locatedTarget of targets) {
       const distance = calculateDistance(homeBase.position, locatedTarget.position)
       if (distance <= maxDistance) {
+        const priority = targetPriority?.(locatedTarget.target) ?? 0
+        if (priority === -Infinity || priority < highestPriority) continue
+        if (priority > highestPriority) {
+          highestPriority = priority
+          preferredAssignment = null
+          randomAssignments.length = 0
+          reachableTargets.length = 0
+        }
         if (preference !== 'random') {
           const isPreferred =
             !preferredAssignment ||

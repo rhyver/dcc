@@ -1,8 +1,14 @@
 import { schemas } from '@dcc/contracts'
+import {
+  GCI_PICTURE_RADAR_TYPES,
+  getGermanyIadsSites,
+  isGermanyIadsTheatre,
+  theatres
+} from '@dcc/data'
 import { describe, expect, test } from 'vitest'
 import * as z from 'zod'
 
-import { ensurePersistentIadsEwrs } from './iads-network'
+import { ensurePersistentGciEwrs, ensurePersistentIadsEwrs } from './iads-network'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type Theatre = z.infer<typeof schemas.theatre>
@@ -97,5 +103,28 @@ describe('persistent IADS EWR network', () => {
     ensurePersistentIadsEwrs(state, theatre)
 
     expect(state.coalitions.opponent.ewrGroups).toEqual([])
+  })
+})
+
+describe('GCI reserve radars', () => {
+  test('count Germany authored EW sites, so no reserve dishes are planted beside them', () => {
+    const germany = theatres.find((entry) => isGermanyIadsTheatre(entry.name))!
+    const radar = getGermanyIadsSites().find(
+      (site) =>
+        site.kind === 'ewr' &&
+        site.coalition === 'opponent' &&
+        site.units.some((unit) => GCI_PICTURE_RADAR_TYPES.has(unit.type))
+    )!
+    const [field] = Object.values(germany.airdromeDetails).sort(
+      (a, b) => Math.hypot(a.x - radar.x, a.y - radar.y) - Math.hypot(b.x - radar.x, b.y - radar.y)
+    )
+    const drafted = campaign()
+    drafted.scenarioId = 'fulda-gap'
+    drafted.coalitions.opponent.airdromeNames = [field!.name]
+
+    ensurePersistentGciEwrs(drafted, germany)
+
+    expect(drafted.coalitions.opponent.gciRadarSites).toEqual([field!.name])
+    expect(drafted.coalitions.opponent.ewrGroups ?? []).toEqual([])
   })
 })

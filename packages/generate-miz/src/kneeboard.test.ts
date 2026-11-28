@@ -230,6 +230,21 @@ describe('kneeboard waypoint rows', () => {
     ])
   })
 
+  test('formats metres, km/h and kilometres for metric instruments', () => {
+    const startTime = new Date('2026-01-01T12:00:00Z')
+    const rows = buildKneeboardWaypointRows(
+      createFlightGroup('blue-client', 'Enfield-1', startTime),
+      'metric'
+    )
+
+    expect(rows[1]).toMatchObject({
+      altitude: '6,000',
+      speed: '667',
+      legDistance: '28.3',
+      totalDistance: '28.3'
+    })
+  })
+
   test('calculates bearings clockwise from north using DCS coordinates', () => {
     const startTime = new Date('2026-01-01T12:00:00Z')
     const flightGroup = createFlightGroup('blue-client', 'Enfield-1', startTime)
@@ -463,9 +478,113 @@ describe('kneeboard TACAN summaries', () => {
     expect(svg).toContain('LANDING TACAN')
     expect(svg).toContain('11X HMS')
   })
+
+  test('briefs a MiG-29 in metric units, with cockpit channel numbers and NDB instead of TACAN', async () => {
+    const startTime = new Date('2026-01-01T12:00:00Z')
+    const campaign = createCampaign(startTime)
+    const flightGroup = createFlightGroup('mig-client', 'Enfield-1', startTime)
+    flightGroup.aircrafts = flightGroup.aircrafts.map((aircraft) => ({
+      ...aircraft,
+      aircraftName: 'MiG-29 Fulcrum'
+    }))
+    flightGroup.aircrafts[0]!.client = true
+    flightGroup.homeBase = 'Cochstedt'
+    campaign.coalitions.player.flightGroups = [flightGroup]
+
+    const svg = await renderKneeboardSvg({
+      campaign,
+      theatre: { ...theatre, name: 'Cold War Germany' },
+      coalition: 'player',
+      flightGroup,
+      missionFlightConfigs: [
+        {
+          groupId: 101,
+          name: 'Enfield-1',
+          task: 'CAP',
+          unitNames: ['Enfield-1-1'],
+          frequency: 260.25,
+          radioPreset: { radio: 1, channel: 1, cockpitChannel: 0 },
+          radioChannels: [
+            { purpose: 'FLIGHT', radio: 1, channel: 1, cockpitChannel: 0, frequency: 260.25 },
+            { purpose: 'ATC', radio: 1, channel: 3, cockpitChannel: 2, frequency: 254.7 }
+          ]
+        }
+      ]
+    })
+
+    expect(svg).toContain('CH0 FLIGHT')
+    expect(svg).toContain('CH2 ATC')
+    expect(svg).toContain('ALT M')
+    expect(svg).toContain('KM/H')
+    expect(svg).toContain('HOME NDB')
+    expect(svg).toContain('950')
+    expect(svg).not.toContain('TACAN')
+  })
 })
 
 describe('generateMizFromCampaign kneeboards', () => {
+  test('packages career telemetry with matching unit names and configured thresholds', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'dcc-career-telemetry-'))
+    const mizPath = path.join(dir, 'mission.miz')
+    try {
+      const startTime = new Date('2026-01-01T12:00:00Z')
+      const campaign = createCampaign(startTime)
+      campaign.scenarioId = 'red-bullet'
+      campaign.mode = 'career'
+      const faction = factions.find((entry) => entry.id === 'usa-2004')!
+      const template = templates.find((entry) => entry.name === faction.templateName)!
+      const group = createFlightGroup('career-flight', 'Enfield-1', startTime)
+      group.homeBase = 'Kobuleti'
+      group.aircrafts[0]!.client = true
+      Object.assign(campaign.coalitions.player, {
+        id: faction.id,
+        countryName: faction.countryName,
+        groundUnitTypes: template.groundUnitTypes,
+        aircraftTypes: faction.aircraftTypes,
+        flightGroups: [group],
+        airdromeNames: ['Kobuleti']
+      })
+      campaign.career = schemas.campaign.career.parse({
+        preferredAircraft: 'F-16C_50',
+        money: 100,
+        airframes: [
+          {
+            id: 'owned',
+            tailNumber: '01',
+            aircraftName: 'F-16C_50',
+            condition: 'new',
+            integrity: 1,
+            location: 'Kobuleti',
+            status: 'flying',
+            acquiredAt: startTime
+          }
+        ],
+        sortie: {
+          flightGroupId: group.id,
+          callsign: group.callsign,
+          homeBase: 'Kobuleti',
+          startedAt: startTime,
+          members: [{ unitName: 'Enfield-1-1', airframeId: 'owned' }]
+        }
+      })
+      const result = await generateMizFromCampaign(
+        campaign,
+        theatres.find((entry) => entry.name === 'Caucasus')!,
+        mizPath
+      )
+      if (result.isErr()) throw result.error
+      const zip = new AdmZip(mizPath)
+      const mission = zip.getEntry('mission')!.getData().toString('utf-8')
+      const state = zip.getEntry('l10n/DEFAULT/state.lua')!.getData().toString('utf-8')
+      expect(mission).toContain('careerTelemetry')
+      expect(mission).toContain('positiveGLimit')
+      expect(mission).toContain('Enfield-1-1')
+      expect(state).toContain('function DCC.createCareerTelemetry')
+      expect(state).toContain('missionState.aircraftUsage = careerTelemetry.usage')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
   test.each([
     ['west-germany-1985', 'east-germany-1985', 1985],
     ['usa-germany-1955', 'russia-germany-1955', 1955],

@@ -22,7 +22,9 @@ export const StructureType = [
   'Hospital',
   'Farp',
   'Command Center',
-  'Prison'
+  'Prison',
+  // Scenarios place oil platforms themselves; the greedy pass skips this type.
+  'Oil Platform'
 ] as const
 
 export type StructureType = (typeof StructureType)[number]
@@ -106,18 +108,21 @@ function ensureRequiredStructures(
   requirements: NonNullable<AssignStructuresOptions['requiredStructures']>
 ) {
   const ensuredAssignments = [...assignments]
+  const placedOnObjective = new Map<string, number>()
 
   for (const requirement of requirements) {
     const objective = objectives.find((candidate) => candidate.id === requirement.objectiveId)
     if (!objective) continue
 
+    const sameObjectiveCount = placedOnObjective.get(requirement.objectiveId) ?? 0
     const assignment = createStructureAssignment(
       objective,
       requirement.type,
-      { x: 0, y: 0 },
+      { x: sameObjectiveCount * 280, y: 0 },
       requirement.targetName
     )
     if (!assignment) continue
+    placedOnObjective.set(requirement.objectiveId, sameObjectiveCount + 1)
 
     const duplicateIndex = ensuredAssignments.findIndex(
       (candidate) =>
@@ -222,9 +227,24 @@ export function assignStructures(
     coveredObjectives.set(type, new Set())
   })
 
+  // A scenario that places its own barracks or depots decides where troops are raised; the greedy
+  // pass then only spreads the other structure types.
+  const scenarioPlacesSpawns = (options.requiredStructures ?? []).some((requirement) =>
+    requiredSpawnStructureTypeSet.has(requirement.type)
+  )
+  const authoredTypes = new Set(
+    (options.requiredStructures ?? [])
+      .map((requirement) => requirement.type)
+      .filter((type) => !requiredSpawnStructureTypeSet.has(type))
+  )
   const requiredTypes = [
-    ...requiredSpawnStructureTypes,
-    ...StructureType.filter((type) => !requiredSpawnStructureTypeSet.has(type))
+    ...(scenarioPlacesSpawns ? [] : requiredSpawnStructureTypes),
+    ...StructureType.filter(
+      (type) =>
+        !requiredSpawnStructureTypeSet.has(type) &&
+        !authoredTypes.has(type) &&
+        type !== 'Oil Platform'
+    )
   ]
   const structureExclusionRangeOverrides: Partial<Record<StructureType, number>> =
     config.structureExclusionRanges
@@ -329,8 +349,9 @@ export function assignStructures(
   )
 
   // Convert assignments map to array
-  const completedAssignments = ensureRequiredStructures(
-    ensureRequiredSpawnStructures(
+  // Scenario structures go in first so the spawn-structure fallback only fills a real gap.
+  const completedAssignments = ensureRequiredSpawnStructures(
+    ensureRequiredStructures(
       Array.from(assignments.entries()).map(([objectiveId, info]) => ({
         objectiveId,
         type: info.type,
@@ -339,10 +360,10 @@ export function assignStructures(
         resources: info.resources,
         buildings: info.buildings
       })),
-      objectives
+      objectives,
+      options.requiredStructures ?? []
     ),
-    objectives,
-    options.requiredStructures ?? []
+    objectives
   )
 
   return options.ensureEveryObjective

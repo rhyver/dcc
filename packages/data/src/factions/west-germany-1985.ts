@@ -28,7 +28,9 @@ export const WestGermany1985: z.infer<typeof schemas.faction> = {
     Refueling: [],
     RescueHelo: ['UH-1H'],
     AFAC: [],
-    Intercept: ['F-4E-45MC']
+    Intercept: ['F-4E-45MC'],
+    Training: [],
+    ECM: []
   },
   color: 'blue',
   templateName: 'West Germany - Cold War'

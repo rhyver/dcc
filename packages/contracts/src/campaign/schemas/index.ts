@@ -1,11 +1,24 @@
 import {
   campaign as campaignSchema,
   campaignDownedPilot,
+  campaignEscalation,
   campaignEwrGroup,
   campaignSamGroup,
   campaignSummary,
-  enemySkill
+  enemySkill,
+  escalationStage
 } from './campaign'
+import {
+  campaignMode,
+  career,
+  careerAcquisitionRule,
+  careerAirframe,
+  careerLedgerEntry,
+  careerPilot,
+  careerPilotSkill,
+  careerPreset,
+  careerSortie
+} from './career'
 import { entityTypeSchema } from './entity'
 import { settings, settingsOutput } from './settings'
 
@@ -16,6 +29,17 @@ export const campaign = {
   campaignSamGroup,
   campaignSummary,
   enemySkill,
+  campaignEscalation,
+  escalationStage,
+  campaignMode,
+  career,
+  careerAcquisitionRule,
+  careerAirframe,
+  careerLedgerEntry,
+  careerPilot,
+  careerPilotSkill,
+  careerPreset,
+  careerSortie,
   entityType: entityTypeSchema,
   settings,
   settingsOutput

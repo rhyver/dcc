@@ -29,7 +29,9 @@ export const RussiaGermany1955: z.infer<typeof schemas.faction> = {
     Refueling: [],
     RescueHelo: [],
     AFAC: [],
-    Intercept: ['MiG-15bis', 'MiG-19P']
+    Intercept: ['MiG-15bis', 'MiG-19P'],
+    Training: [],
+    ECM: []
   },
   color: 'red',
   templateName: 'Russia - Korea War'

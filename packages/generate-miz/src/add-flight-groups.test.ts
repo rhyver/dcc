@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- asymmetric matchers and mission tasks are untyped */
 import { schemas } from '@dcc/contracts'
 import { aircrafts, scenarios, setUserModAircraft } from '@dcc/data'
 import { describe, expect, test, vi } from 'vitest'
@@ -289,7 +290,10 @@ describe('full-fidelity MiG-29A Fulcrum mission generation', () => {
           expect(unit.payload?.pylons).not.toHaveProperty('4')
         }
       }
-      expect(units?.[0]?.Radio).toEqual([{ channels: { 1: 251.05, 2: 251, 3: 250, 4: 305 } }])
+      expect(units?.[0]?.Radio).toEqual([
+        { channels: { 1: 251.05, 2: 251, 3: 250, 4: 305 } },
+        { channels: {} }
+      ])
       expect(units?.[1]?.Radio).toBeUndefined()
       expect(result.value[0]?.radioPreset).toEqual({ radio: 1, channel: 1, cockpitChannel: 0 })
       expect(getKneeboardFlightFrequencySummary(result.value[0])).toBe('251.050 MHz R1 CH0')
@@ -795,6 +799,246 @@ describe('addFlightGroups parking assignment', () => {
 
     expect(units.map((unit) => unit.parking_id)).toEqual(['02', '03'])
     expect(units.map((unit) => unit.parking)).toEqual(['2', '3'])
+  })
+
+  test('parks the player on the stand they chose and gives the wingman another spot', () => {
+    const startTime = new Date('2026-01-01T00:00:00Z')
+    const mission = createMission()
+    const campaign = createCampaign(startTime)
+    const group = createFlightGroup('blue-1', 'Enfield-1', startTime)
+    group.aircrafts[0]!.client = true
+    group.parkingStandId = '03'
+    campaign.coalitions.player.flightGroups = [group]
+    campaign.coalitions.opponent.flightGroups = []
+
+    const theatreWithParking: Theatre = {
+      ...theatre,
+      airdromeDetails: {
+        'Test Base': {
+          id: 1,
+          name: 'Test Base',
+          x: 1000,
+          y: 1000,
+          runwayAngle: 90,
+          standlist: {
+            '01': {
+              id: '01',
+              crossroad_index: 1,
+              helicopter: true,
+              large: true,
+              plane: true,
+              shelter: false,
+              x: 100,
+              y: 100
+            },
+            '02': {
+              id: '02',
+              crossroad_index: 2,
+              helicopter: true,
+              large: true,
+              plane: true,
+              shelter: true,
+              x: 200,
+              y: 200
+            },
+            '03': {
+              id: '03',
+              crossroad_index: 3,
+              helicopter: true,
+              large: true,
+              plane: true,
+              shelter: false,
+              x: 300,
+              y: 300
+            }
+          }
+        }
+      }
+    }
+
+    const result = addFlightGroups(mission, campaign, theatreWithParking)
+
+    expect(result.isOk()).toBe(true)
+    if (result.isErr()) throw result.error
+
+    const units = mission.coalition.blue.country?.[0]?.plane?.group?.[0]?.units ?? []
+    expect(units.map((unit) => unit.parking_id)).toEqual(['03', '01'])
+    expect(units.map((unit) => unit.parking)).toEqual(['3', '1'])
+  })
+
+  test('keeps live aircraft clear of a parked helicopter on the ramp', () => {
+    const startTime = new Date('2026-01-01T00:00:00Z')
+    const mission = createMission()
+    const campaign = createCampaign(startTime)
+    campaign.coalitions.player.flightGroups = [createFlightGroup('blue-1', 'Enfield-1', startTime)]
+    campaign.coalitions.opponent.flightGroups = []
+    mission.coalition.red.country![0]!.static = {
+      group: [
+        {
+          groupId: 800,
+          name: 'Static Mi-8MTV2-1',
+          heading: 0,
+          hidden: false,
+          dead: false,
+          x: 100,
+          y: 100,
+          units: [
+            {
+              unitId: 801,
+              name: 'Static Mi-8MTV2-1',
+              type: 'Mi-8MT',
+              category: 'Helicopters',
+              x: 100,
+              y: 100,
+              heading: 0
+            }
+          ],
+          route: { points: [] }
+        }
+      ]
+    }
+
+    const theatreWithParking: Theatre = {
+      ...theatre,
+      airdromeDetails: {
+        'Test Base': {
+          id: 1,
+          name: 'Test Base',
+          x: 1000,
+          y: 1000,
+          runwayAngle: 90,
+          standlist: {
+            '01': {
+              id: '01',
+              crossroad_index: 1,
+              helicopter: true,
+              large: true,
+              plane: true,
+              shelter: false,
+              x: 105,
+              y: 100
+            },
+            '02': {
+              id: '02',
+              crossroad_index: 2,
+              helicopter: true,
+              large: true,
+              plane: true,
+              shelter: false,
+              x: 118,
+              y: 100
+            },
+            '03': {
+              id: '03',
+              crossroad_index: 3,
+              helicopter: true,
+              large: true,
+              plane: true,
+              shelter: false,
+              x: 160,
+              y: 100
+            },
+            '04': {
+              id: '04',
+              crossroad_index: 4,
+              helicopter: true,
+              large: true,
+              plane: true,
+              shelter: false,
+              x: 190,
+              y: 100
+            }
+          }
+        }
+      }
+    }
+
+    const result = addFlightGroups(mission, campaign, theatreWithParking)
+
+    expect(result.isOk()).toBe(true)
+    if (result.isErr()) throw result.error
+
+    const units = mission.coalition.blue.country?.[0]?.plane?.group?.[0]?.units ?? []
+    expect(units.map((unit) => unit.parking_id)).toEqual(['03', '04'])
+  })
+
+  test('honors a chosen stand that sits near a parked helicopter', () => {
+    const startTime = new Date('2026-01-01T00:00:00Z')
+    const mission = createMission()
+    const campaign = createCampaign(startTime)
+    const group = createFlightGroup('blue-1', 'Enfield-1', startTime)
+    group.aircrafts[0]!.client = true
+    group.parkingStandId = '02'
+    campaign.coalitions.player.flightGroups = [group]
+    campaign.coalitions.opponent.flightGroups = []
+    mission.coalition.red.country![0]!.static = {
+      group: [
+        {
+          groupId: 800,
+          name: 'Static Mi-8MTV2-1',
+          heading: 0,
+          hidden: false,
+          dead: false,
+          x: 100,
+          y: 100,
+          units: [
+            {
+              unitId: 801,
+              name: 'Static Mi-8MTV2-1',
+              type: 'Mi-8MT',
+              category: 'Helicopters',
+              x: 100,
+              y: 100,
+              heading: 0
+            }
+          ],
+          route: { points: [] }
+        }
+      ]
+    }
+
+    const theatreWithParking: Theatre = {
+      ...theatre,
+      airdromeDetails: {
+        'Test Base': {
+          id: 1,
+          name: 'Test Base',
+          x: 1000,
+          y: 1000,
+          runwayAngle: 90,
+          standlist: {
+            '02': {
+              id: '02',
+              crossroad_index: 2,
+              helicopter: true,
+              large: true,
+              plane: true,
+              shelter: false,
+              x: 118,
+              y: 100
+            },
+            '03': {
+              id: '03',
+              crossroad_index: 3,
+              helicopter: true,
+              large: true,
+              plane: true,
+              shelter: false,
+              x: 160,
+              y: 100
+            }
+          }
+        }
+      }
+    }
+
+    const result = addFlightGroups(mission, campaign, theatreWithParking)
+
+    expect(result.isOk()).toBe(true)
+    if (result.isErr()) throw result.error
+
+    const units = mission.coalition.blue.country?.[0]?.plane?.group?.[0]?.units ?? []
+    expect(units.map((unit) => unit.parking_id)).toEqual(['02', '03'])
   })
 
   test('assigns native FARP parking slots across client helicopter groups', () => {
@@ -1685,6 +1929,122 @@ describe('addFlightGroups mission script config', () => {
     expect(bombingTask.params).toMatchObject({ x: 10_000, y: 2_000, weaponType: 0 })
   })
 
+  test('orders CAS flights to attack the targeted ground group at the task waypoint', () => {
+    const startTime = new Date('2026-01-01T00:00:00Z')
+    const mission = createMission()
+    const campaign = createCampaign(startTime)
+    const group = createTaskFlightGroup('blue-cas-attack', 'Enfield-1', startTime, 'CAS')
+    group.target = {
+      id: 'ground-1',
+      type: 'Ground Group',
+      objectiveId: 'Target Objective'
+    }
+    campaign.coalitions.player.flightGroups = [group]
+    campaign.coalitions.opponent.flightGroups = []
+    campaign.coalitions.opponent.groundGroups = [
+      {
+        id: 'ground-1',
+        units: [{ name: 'T-55', count: 6 }],
+        position: { x: 2000, y: 2000 },
+        objectiveId: 'Target Objective',
+        state: 'combat'
+      }
+    ]
+    mission.coalition.red.country![0]!.vehicle = {
+      group: [
+        {
+          groupId: 812,
+          name: 'Ground-ground-1-812',
+          units: [
+            {
+              unitId: 813,
+              name: 'Ground-ground-1-812-1',
+              x: 2000,
+              y: 2000,
+              type: 'T-55',
+              heading: 0,
+              skill: 'Average'
+            }
+          ],
+          x: 2000,
+          y: 2000,
+          hidden: false,
+          start_time: 0,
+          route: { points: [] }
+        }
+      ]
+    }
+
+    const result = addFlightGroups(mission, campaign, theatre)
+
+    expect(result.isOk()).toBe(true)
+    if (result.isErr()) throw result.error
+    const dcsGroup = mission.coalition.blue.country?.[0]?.plane?.group?.[0]
+    const taskWaypoint = dcsGroup?.route?.points.find((point) => point.name === 'CAS')
+    const tasks = taskWaypoint?.task?.params?.tasks
+
+    expect(dcsGroup?.task).toBe('CAS')
+    expect(tasks).toContainEqual(
+      expect.objectContaining({
+        id: 'AttackGroup',
+        params: expect.objectContaining({ groupId: 812, groupAttack: true })
+      })
+    )
+    expect(tasks).toContainEqual(
+      expect.objectContaining({
+        id: 'EngageTargetsInZone',
+        params: expect.objectContaining({
+          targetTypes: ['Ground Units'],
+          zoneRadius: 8000
+        })
+      })
+    )
+  })
+
+  test('orders Fighter Sweep flights to engage aircraft around the sweep point', () => {
+    const startTime = new Date('2026-01-01T00:00:00Z')
+    const mission = createMission()
+    const campaign = createCampaign(startTime)
+    campaign.coalitions.player.flightGroups = [
+      createTaskFlightGroup('blue-sweep', 'Enfield-1', startTime, 'Fighter Sweep')
+    ]
+    campaign.coalitions.opponent.flightGroups = []
+
+    const result = addFlightGroups(mission, campaign, theatre)
+
+    expect(result.isOk()).toBe(true)
+    const dcsGroup = mission.coalition.blue.country?.[0]?.plane?.group?.[0]
+    const sweepWaypoint = dcsGroup?.route?.points.find((point) => point.name === 'Fighter Sweep')
+
+    expect(dcsGroup?.task).toBe('Fighter Sweep')
+    expect(sweepWaypoint?.task?.params?.tasks).toContainEqual(
+      expect.objectContaining({
+        id: 'EngageTargetsInZone',
+        params: expect.objectContaining({ x: 2000, y: 2000, targetTypes: ['Air'] })
+      })
+    )
+  })
+
+  test('gives Training flights no DCS combat task', () => {
+    const startTime = new Date('2026-01-01T00:00:00Z')
+    const mission = createMission()
+    const campaign = createCampaign(startTime)
+    const group = createFlightGroup('blue-training', 'Enfield-1', startTime)
+    group.task = 'Training'
+    group.flightplan.waypoints[1] = {
+      ...group.flightplan.waypoints[1]!,
+      name: 'Training 1',
+      type: 'Nav'
+    }
+    campaign.coalitions.player.flightGroups = [group]
+    campaign.coalitions.opponent.flightGroups = []
+
+    const result = addFlightGroups(mission, campaign, theatre)
+
+    expect(result.isOk()).toBe(true)
+    expect(mission.coalition.blue.country?.[0]?.plane?.group?.[0]?.task).toBe('Nothing')
+  })
+
   test('equips Harrier CAS flights with air-to-ground weapons and a targeting pod', () => {
     const startTime = new Date('2026-01-01T00:00:00Z')
     const mission = createMission()
@@ -1818,11 +2178,14 @@ describe('addFlightGroups mission script config', () => {
       result.value.map(({ groupId: _groupId, radioChannels: _radioChannels, ...group }) => group)
     ).toEqual([
       {
+        client: true,
         frequency: 251.05,
+        gci: true,
         name: 'Enfield-1',
         radioPreset: { radio: 1, channel: 1 },
         task: 'CAP',
-        unitNames: ['Enfield-1-1', 'Enfield-1-2']
+        unitNames: ['Enfield-1-1', 'Enfield-1-2'],
+        units: 'imperial'
       }
     ])
   })
@@ -1940,6 +2303,7 @@ describe('addFlightGroups mission script config', () => {
       result.value.map(({ groupId: _groupId, radioChannels: _radioChannels, ...group }) => group)
     ).toEqual([
       {
+        client: true,
         frequency: 251.05,
         name: 'Enfield-1',
         navigation: {
@@ -1952,7 +2316,8 @@ describe('addFlightGroups mission script config', () => {
         },
         radioPreset: { radio: 1, channel: 1 },
         task: 'CAS',
-        unitNames: ['Enfield-1-1', 'Enfield-1-2']
+        unitNames: ['Enfield-1-1', 'Enfield-1-2'],
+        units: 'imperial'
       }
     ])
   })
@@ -2164,5 +2529,128 @@ describe('addFlightGroups mission script config', () => {
         }
       }
     })
+  })
+
+  test('leaves native KRU guidance to mission composition after stations are available', () => {
+    const startTime = new Date('2026-01-01T00:00:00Z')
+    const mission = createMission()
+    const campaign = createCampaign(startTime)
+    const group = createFlightGroup('mig', 'Enfield-1', startTime)
+    group.aircrafts = [
+      { id: 'mig-1', unitName: 'Enfield-1-1', aircraftName: 'MiG-29 Fulcrum', client: true }
+    ]
+    campaign.coalitions.player.flightGroups = [group]
+    campaign.coalitions.opponent.flightGroups = []
+
+    const result = addFlightGroups(mission, campaign, theatre)
+    if (result.isErr()) throw result.error
+
+    expect(result.value[0]).toMatchObject({
+      client: true,
+      task: 'CAP',
+      units: 'metric'
+    })
+    expect(result.value[0]?.nativeGci).toBeUndefined()
+    expect(result.value[0]?.gci).toBeUndefined()
+  })
+})
+
+describe('addFlightGroups career flights', () => {
+  test('flies owned stores, hired wingman skill, armed failures and MiG-29 radio presets', () => {
+    const startTime = new Date('2026-01-01T00:00:00Z')
+    const mission = createMission()
+    const campaign = createCampaign(startTime)
+    campaign.campaignParams = { aiWingmanSpawn: 'never' }
+    const group = createFlightGroup('career', 'Enfield-1', startTime)
+    const pylons = [
+      { num: 1, CLSID: '{MISSILE_R-73_APU-73}' },
+      { num: 4, CLSID: '{PTB_1500_MIG29A}' }
+    ]
+    group.aircrafts = [
+      {
+        id: 'career-1',
+        unitName: 'Enfield-1-1',
+        aircraftName: 'MiG-29 Fulcrum',
+        client: true,
+        pylons,
+        failures: [{ id: 'RSBN_FAILURE_RECEIVER', label: 'RSBN receiver', afterMinutes: 75 }],
+        careerAirframeId: 'airframe-1'
+      },
+      {
+        id: 'career-2',
+        unitName: 'Enfield-1-2',
+        aircraftName: 'MiG-29 Fulcrum',
+        skill: 'Excellent',
+        pylons,
+        careerAirframeId: 'airframe-2'
+      }
+    ]
+    campaign.coalitions.player.flightGroups = [group]
+    campaign.coalitions.opponent.flightGroups = []
+
+    const result = addFlightGroups(mission, campaign, theatre)
+    if (result.isErr()) throw result.error
+
+    const units = mission.coalition.blue.country?.[0]?.plane?.group?.[0]?.units ?? []
+    // The paid wingman flies even though AI wingmen are switched off.
+    expect(units.map((unit) => unit.skill)).toEqual(['Client', 'Excellent'])
+    expect(units[0]?.payload?.pylons).toEqual({
+      1: { CLSID: '{MISSILE_R-73_APU-73}', num: 1 },
+      4: { CLSID: '{PTB_1500_MIG29A}', num: 4 }
+    })
+    expect(units[0]?.Radio?.[0]?.channels).toMatchObject({ 2: 251, 4: 305 })
+    expect(mission.failures?.['RSBN_FAILURE_RECEIVER']).toEqual({
+      id: 'RSBN_FAILURE_RECEIVER',
+      enable: true,
+      prob: 100,
+      hh: 1,
+      mm: 15,
+      mmint: 1
+    })
+  })
+
+  test('gives a profiled aircraft without TACAN no TACAN beacon and its own channel numbers', () => {
+    const startTime = new Date('2026-01-01T00:00:00Z')
+    const mission = createMission()
+    const campaign = createCampaign(startTime)
+    campaign.campaignParams = { navigationAid: 'targetTacan' }
+    const group = createFlightGroup('mig', 'Enfield-1', startTime)
+    group.aircrafts = [
+      { id: 'mig-1', unitName: 'Enfield-1-1', aircraftName: 'MiG-29 Fulcrum', client: true }
+    ]
+    group.target = { id: 'objective-1', objectiveId: 'objective-1', type: 'Structure' }
+    campaign.coalitions.player.flightGroups = [group]
+    campaign.coalitions.opponent.flightGroups = []
+
+    const result = addFlightGroups(mission, campaign, {
+      ...theatre,
+      objectives: [{ name: 'objective-1', type: 'Frontline', position: { x: 3000, y: 4000 } }]
+    })
+    if (result.isErr()) throw result.error
+
+    expect(result.value[0]?.navigation?.tacan).toBeUndefined()
+    expect(result.value[0]?.navigation?.landingTacan).toBeUndefined()
+    expect(mission.coalition.blue.country?.[0]?.vehicle?.group ?? []).toHaveLength(0)
+    // The R-862 numbers its presets from "Channel 0".
+    expect(result.value[0]?.radioPreset).toEqual({ radio: 1, channel: 1, cockpitChannel: 0 })
+  })
+})
+
+describe('addFlightGroups career missions', () => {
+  test('leaves an uncrewed career mission out of the mission', () => {
+    const startTime = new Date('2026-01-01T00:00:00Z')
+    const mission = createMission()
+    const campaign = createCampaign(startTime)
+    const own = createFlightGroup('own', 'Enfield-1', startTime)
+    own.careerMission = true
+    const ato = createFlightGroup('ato', 'Uzi-1', startTime)
+    campaign.coalitions.player.flightGroups = [own, ato]
+    campaign.coalitions.opponent.flightGroups = []
+
+    const result = addFlightGroups(mission, campaign, theatre)
+    if (result.isErr()) throw result.error
+
+    const groups = mission.coalition.blue.country?.[0]?.plane?.group ?? []
+    expect(groups.map((group) => group.name)).toEqual([expect.stringContaining('Uzi-1')])
   })
 })

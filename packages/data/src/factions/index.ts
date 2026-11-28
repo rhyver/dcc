@@ -25,10 +25,14 @@ import { WestGermany1985 } from './west-germany-1985'
 export const factions = [
   USA1952,
   RUSSIA1955,
+  UsaGermany1955,
+  RussiaGermany1955,
   UsNavy1964,
   Israel1967,
   RussiaVietnam,
   USAVietnam,
+  UsaGermany1967,
+  RussiaGermany1967,
   Sweden1970,
   RUSSIA1971,
   USA1977,
@@ -37,15 +41,11 @@ export const factions = [
   Argentina1982Official,
   Argentina1982A4,
   RUSSIA1984,
+  WestGermany1985,
+  EastGermany1985,
   UsNavy1987,
   RUSSIA1996,
-  USA2004,
-  EastGermany1985,
-  WestGermany1985,
-  UsaGermany1955,
-  UsaGermany1967,
-  RussiaGermany1955,
-  RussiaGermany1967
+  USA2004
 ].sort((left, right) => {
   const yearDelta = (left.year ?? 0) - (right.year ?? 0)
   if (yearDelta !== 0) return yearDelta

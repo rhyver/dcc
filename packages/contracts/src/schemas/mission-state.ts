@@ -1,5 +1,25 @@
 import * as z from 'zod'
 
+/** Cumulative measured usage for one unit during a mission; G and landing loads are sampled estimates. */
+export const aircraftUsage = z.object({
+  flightSeconds: z.number().finite().nonnegative(),
+  takeoffs: z.number().int().nonnegative(),
+  landings: z.number().int().nonnegative(),
+  weaponsReleased: z.number().int().nonnegative(),
+  gunRoundsFired: z.number().int().nonnegative(),
+  peakG: z.number().finite(),
+  minG: z.number().finite(),
+  overstressGSeconds: z.number().finite().nonnegative(),
+  hardLandings: z.number().int().nonnegative(),
+  maxLandingSinkRate: z.number().finite().nonnegative()
+})
+
+const missionStateAmmo = z.object({
+  typeName: z.string().optional(),
+  displayName: z.string().optional(),
+  count: z.number()
+})
+
 const missionStateUnit = z
   .object({
     name: z.coerce.string(),
@@ -9,7 +29,11 @@ const missionStateUnit = z
     altitude: z.number().optional(),
     heading: z.number().optional(),
     life: z.number().optional(),
-    inAir: z.boolean().optional()
+    /** Life at spawn, so life / life0 is the airframe integrity. */
+    life0: z.number().optional(),
+    inAir: z.boolean().optional(),
+    /** Stores still carried, as reported by Unit.getAmmo. */
+    ammo: z.array(missionStateAmmo).optional()
   })
   .passthrough()
 
@@ -28,6 +52,9 @@ const missionStateTrackedUnit = z
     killerGroupName: z.string().optional(),
     weaponName: z.string().optional(),
     killCause: z.string().optional(),
+    life: z.number().optional(),
+    life0: z.number().optional(),
+    ammo: z.array(missionStateAmmo).optional(),
     crashed: z.boolean().optional(),
     pilotEjected: z.boolean().optional(),
     pilotSurvivedCrash: z.boolean().optional(),
@@ -104,7 +131,14 @@ const missionStateCullingManifest = z.object({
 export const missionState = z
   .object({
     missionId: z.string(),
+    sortieId: z.string().optional(),
     missionEnded: z.boolean().optional(),
+    aircraftUsage: z
+      .preprocess(
+        (value) => (Array.isArray(value) && value.length === 0 ? {} : value),
+        z.record(z.string(), aircraftUsage)
+      )
+      .optional(),
     time: z.number().optional(),
     ejectedPilots: z
       .array(

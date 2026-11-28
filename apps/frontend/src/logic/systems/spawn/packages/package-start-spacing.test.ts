@@ -32,7 +32,9 @@ function createAircraftTypes(): CoalitionData['aircraftTypes'] {
     Transport: [],
     Refueling: [],
     RescueHelo: [],
-    AFAC: []
+    AFAC: [],
+    Training: [],
+    ECM: []
   }
 }
 

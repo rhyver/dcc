@@ -125,20 +125,31 @@ class Parser {
     return errMsg.invalid(this.currentChar(), this.pos, this.getLinePos(), surround)
   }
 
+  private newlines: number[] | undefined
+
   getLinePos() {
-    let line = 1
-    let col = 0
-    let i = 0
-    while (i < this.pos) {
-      if (this.input.charAt(i) === '\n') {
-        line++
-        col = 1
-      } else {
-        col++
-      }
-      i++
+    // Parser alternatives build diagnostics even on successful parses. Index line breaks once.
+    const newlines = (this.newlines ??= this.indexNewlines())
+    let low = 0
+    let high = newlines.length
+    while (low < high) {
+      const middle = (low + high) >>> 1
+      if (newlines[middle]! < this.pos) low = middle + 1
+      else high = middle
     }
-    return { line, col }
+    return { line: low + 1, col: low === 0 ? this.pos : this.pos - newlines[low - 1]! }
+  }
+
+  private indexNewlines() {
+    const newlines: number[] = []
+    for (
+      let index = this.input.indexOf('\n');
+      index !== -1;
+      index = this.input.indexOf('\n', index + 1)
+    ) {
+      newlines.push(index)
+    }
+    return newlines
   }
 
   tryValue(): Result<unknown, Error> {

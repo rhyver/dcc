@@ -14,7 +14,9 @@ const mapItem = z.object({
   position: z.object({
     lng: z.number(),
     lat: z.number()
-  })
+  }),
+  /** Fog of war: an enemy unit drawn at its last known position, seen at this time. */
+  lastSeenAt: z.date().optional()
 })
 
 export const AirdromeMapItem = mapItem.extend({
@@ -59,6 +61,14 @@ export const EwrMapItem = mapItem.extend({
   active: z.boolean()
 })
 
+export const GciMapItem = mapItem.extend({
+  type: z.literal('GCI'),
+  objectiveId: z.string(),
+  channel: z.number(),
+  range: z.number(),
+  active: z.boolean()
+})
+
 export const NavalGroupMapItem = mapItem.extend({
   type: z.literal('Naval Group'),
   role: navalGroup.shape.role,
@@ -73,6 +83,18 @@ export const NavalGroupMapItem = mapItem.extend({
   operationalUnitCount: z.number().int().nonnegative()
 })
 
+export const ConvoyMapItem = mapItem.extend({
+  type: z.literal('Convoy'),
+  kind: z.enum(['road', 'air', 'airlift']),
+  from: z.string(),
+  to: z.string(),
+  vehicles: z.number().int().nonnegative(),
+  /** Total cargo points carried. */
+  cargo: z.number().nonnegative(),
+  /** Remaining route, hub side first, as map coordinates. */
+  path: z.array(z.object({ lng: z.number(), lat: z.number() }))
+})
+
 export const MapItem = z.discriminatedUnion('type', [
   AirdromeMapItem,
   FlightGroupMapItem,
@@ -81,5 +103,7 @@ export const MapItem = z.discriminatedUnion('type', [
   DownedPilotMapItem,
   SamMapItem,
   EwrMapItem,
-  NavalGroupMapItem
+  GciMapItem,
+  NavalGroupMapItem,
+  ConvoyMapItem
 ])

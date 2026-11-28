@@ -3,6 +3,7 @@ import { getDeploymentSites } from '@dcc/campaign'
 import { getAircraftDefinition } from '@dcc/data'
 import * as z from 'zod'
 
+import { hasAirframes } from '../../air-order-of-battle'
 import {
   buildCsarMissionWaypoints,
   spawnPlannedFlightGroup
@@ -18,7 +19,9 @@ type Task = 'CASEVAC' | 'Troop Extraction'
 
 function selectRecoveryAircraft(campaign: Campaign, coalition: Coalition, task: Task) {
   return (campaign.coalitions[coalition].aircraftTypes[task] ?? []).find(
-    (name) => getAircraftDefinition(name as AircraftName)?.isHelicopter
+    (name) =>
+      getAircraftDefinition(name as AircraftName)?.isHelicopter &&
+      hasAirframes(campaign, coalition, name, 1)
   ) as AircraftName | undefined
 }
 

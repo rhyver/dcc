@@ -19,3 +19,6 @@ out
 .cursor/
 artifacts/
 cargo-mission
+
+# Germany terrain map cache is downloaded separately (about 1 GB).
+/apps/frontend/public/maps/germany-cold-war/

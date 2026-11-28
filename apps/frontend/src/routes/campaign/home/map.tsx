@@ -2,12 +2,13 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { useSelector } from '@xstate/store/react'
 import { activeStore, isEditableWaypoint, isFlightRouteEditable } from '@/stores/active'
-import { uiStore, type MapLayerKey } from '@/stores/ui'
+import { uiStore } from '@/stores/ui'
 import { useQuery } from '@tanstack/react-query'
 import { orpc } from '@/lib/orpc'
 import { memo, useMemo, useState, useEffect, useRef, useCallback } from 'react'
 import * as z from 'zod'
 import { schemas } from '@dcc/contracts'
+import { getCareerAircraft } from '@dcc/data'
 import MaplibreMap, {
   Marker as MaplibreMarker,
   Source,
@@ -18,26 +19,24 @@ import MaplibreMap, {
 } from 'react-map-gl/maplibre'
 import { maplibregl } from '@/lib/maplibre'
 import { Protocol } from 'pmtiles'
-import { RotateCcw, Star } from 'lucide-react'
+import { Plane, RotateCcw, Star } from 'lucide-react'
 import * as turf from '@turf/turf'
 import { getMilSymbolSvg } from './unit-code'
 import { getCoalitionColor, type PlayerSide } from './coalition-display'
+import { structureMarkerSvg } from './structure-icon'
 import { type ObjectiveMarker as ObjectiveMarkerType, useMapItems } from './use-map-items'
 import { cn } from '@/lib/utils'
 import { DetailsCard } from './details-card'
-import { CAUCASUS_DETAIL_MAX_ZOOM, offlineCaucasusMapStyle } from './offline-map-style'
+import { CAUCASUS_DETAIL_MAX_ZOOM, getOfflineMapStyle } from './offline-map-style'
+import { useAppTheme, mapPalettes } from '@/lib/theme'
+import {
+  longRangeSamMinRangeMeters,
+  resolveAircraftCullingRadiusMeters,
+  resolveCullingRadiusMeters,
+  resolveSamCullingRadiusMeters
+} from '@dcc/contracts'
 import { tryDcsPositionToLngLat, tryLngLatToDcsPosition } from '@/logic/dcs-coordinates'
-
-const mapItemLayers: Record<z.infer<typeof schemas.MapItem>['type'], MapLayerKey> = {
-  Airdrome: 'airdromes',
-  'Flight Group': 'flights',
-  'Ground Group': 'ground',
-  'Naval Group': 'naval',
-  Structure: 'structures',
-  SAM: 'sam',
-  EWR: 'ewr',
-  'Downed Pilot': 'pilots'
-}
+import { isFogOfWarEnabled } from '@/logic/systems/intel'
 
 const globalWithPmtiles = globalThis as typeof globalThis & {
   __dccPmtilesProtocol?: Protocol
@@ -58,10 +57,31 @@ const Marker = memo(function Marker({
   onClick: () => void
   isSelected: boolean
 }) {
-  const symbol = useMemo(() => getMilSymbolSvg(item, playerSide), [item, playerSide])
+  const structureMark =
+    item.type === 'Structure'
+      ? structureMarkerSvg(
+          item.structureType,
+          item.coalition,
+          16,
+          getCoalitionColor(item.coalition, playerSide)
+        )
+      : null
+  const structureCard =
+    item.type === 'Structure'
+      ? structureMarkerSvg(
+          item.structureType,
+          item.coalition,
+          22,
+          getCoalitionColor(item.coalition, playerSide)
+        )
+      : null
+  const symbol = useMemo(
+    () => structureCard ?? getMilSymbolSvg(item, playerSide),
+    [item, playerSide, structureCard]
+  )
 
-  const isPersistentCommandAsset = item.type === 'Airdrome' || item.type === 'Naval Group'
-  const showTitleCard = isPersistentCommandAsset || isSelected
+  // A structure stays a small unit shape until it is selected, the same as a town.
+  const showTitleCard = item.type === 'Naval Group' || isSelected
   const isInactive = 'active' in item && item.active === false
   const coalitionColor = getCoalitionColor(item.coalition, playerSide)
 
@@ -70,14 +90,18 @@ const Marker = memo(function Marker({
       longitude={item.position.lng}
       latitude={item.position.lat}
       anchor="center"
-      style={{ zIndex: showTitleCard ? 40 : 20 }}
+      style={{ zIndex: showTitleCard ? 48 : 22 }}
       onClick={(e) => {
         e.originalEvent.stopPropagation()
         onClick()
       }}
     >
       <div
-        className={cn('pointer-events-auto', isInactive && 'opacity-40 grayscale')}
+        className={cn(
+          'pointer-events-auto',
+          isInactive && 'opacity-40 grayscale',
+          item.lastSeenAt && 'opacity-50'
+        )}
         onPointerDown={(e) => {
           e.stopPropagation()
           onClick()
@@ -109,9 +133,35 @@ const Marker = memo(function Marker({
               'transition-all',
               isSelected && 'ring-2 ring-synthwave-pink rounded-full drop-shadow-md scale-110'
             )}
-            dangerouslySetInnerHTML={{ __html: symbol }}
+            title={item.name}
+            dangerouslySetInnerHTML={{ __html: structureMark ?? symbol }}
           />
         )}
+      </div>
+    </MaplibreMarker>
+  )
+})
+
+/** Yellow pin over each airfield where the career aircraft are parked, labelled by type and tail. */
+const CareerBaseMarker = memo(function CareerBaseMarker({
+  base
+}: {
+  base: { name: string; lng: number; lat: number; tails: string[]; flying: boolean }
+}) {
+  return (
+    <MaplibreMarker longitude={base.lng} latitude={base.lat} anchor="bottom" style={{ zIndex: 50 }}>
+      <div
+        className="pointer-events-none flex -translate-y-4 flex-col items-center"
+        title={base.name}
+      >
+        <div className="flex items-center gap-1 rounded-full border-2 border-[#f5d020] bg-black/80 px-2 py-0.5 text-[11px] font-bold text-[#f5d020] shadow-[0_0_12px_rgba(245,208,32,0.55)]">
+          <Plane className="h-3.5 w-3.5" fill="#f5d020" />
+          {base.tails.join(' · ')}
+          {base.flying ? (
+            <span className="text-[9px] font-semibold opacity-80">· SORTIE</span>
+          ) : null}
+        </div>
+        <div className="h-2.5 w-0.5 bg-[#f5d020]" />
       </div>
     </MaplibreMarker>
   )
@@ -129,7 +179,7 @@ const ObjectiveCircleMarker = memo(function ObjectiveCircleMarker({
   isSelected: boolean
 }) {
   const color = getCoalitionColor(marker.coalition, playerSide)
-  const showTitleCard = marker.isGoal || isSelected
+  const showTitleCard = marker.isGoal || marker.labeled || isSelected
 
   return (
     <MaplibreMarker
@@ -317,7 +367,7 @@ const WaypointLabelMarker = memo(function WaypointLabelMarker({
       style={{ zIndex: 30 }}
     >
       <div
-        className="pointer-events-none relative z-30 rounded-full bg-synthwave-dark/80 px-2 py-0.5 text-xs text-synthwave-light ring-1 ring-synthwave-pink/40 shadow-[0_0_8px_rgba(255,0,170,0.35)]"
+        className="pointer-events-none relative z-30 rounded-full bg-synthwave-dark/80 px-2 py-0.5 text-xs text-synthwave-light ring-1 ring-synthwave-pink/40 shadow-[0_0_8px_color-mix(in_srgb,var(--synthwave-pink)_35%,transparent)]"
         style={{ transform: 'translateY(5px)' }}
       >
         {waypoint.name}
@@ -376,7 +426,7 @@ const EditableWaypointMarker = memo(function EditableWaypointMarker({
           if (removable) onRemove(index)
         }}
       >
-        <span className="block h-3.5 w-3.5 rounded-full border-2 border-synthwave-pink bg-synthwave-dark shadow-[0_0_8px_rgba(255,0,170,0.6)] transition-transform group-hover:scale-125" />
+        <span className="block h-3.5 w-3.5 rounded-full border-2 border-synthwave-pink bg-synthwave-dark shadow-[0_0_8px_color-mix(in_srgb,var(--synthwave-pink)_60%,transparent)] transition-transform group-hover:scale-125" />
         <span className="pointer-events-none absolute top-4 whitespace-nowrap rounded-full bg-synthwave-dark/80 px-2 py-0.5 text-xs text-synthwave-light ring-1 ring-synthwave-pink/40">
           {waypoint.name}
         </span>
@@ -484,6 +534,26 @@ const GroundGroupPathOverlay = memo(function GroundGroupPathOverlay({
   )
 })
 
+/**
+ * Buffers a route area into a culling corridor. turf's buffer can leave interior rings at large
+ * radii; a corridor never has holes, so they are dropped.
+ */
+function bufferCorridor(
+  area:
+    | ReturnType<typeof turf.point>
+    | ReturnType<typeof turf.lineString>
+    | ReturnType<typeof turf.polygon>,
+  radiusKm: number
+) {
+  const corridor = turf.buffer(area, radiusKm, { units: 'kilometers', steps: 24 })
+  if (!corridor) return null
+  const geometry = corridor.geometry
+  // A route area is convex, so its buffer is one polygon; keep only that polygon's outer ring.
+  const outerRing =
+    geometry.type === 'Polygon' ? geometry.coordinates[0] : geometry.coordinates[0]?.[0]
+  return outerRing ? turf.polygon([outerRing]) : null
+}
+
 export function Map({
   selectedItem,
   previewItem,
@@ -502,7 +572,8 @@ export function Map({
   showGoalMarkers?: boolean
 }) {
   const scenarioId = useSelector(activeStore, (state) => state.context.scenarioId)
-  const mapLayers = useSelector(uiStore, (state) => state.context.mapLayers)
+  const theme = useAppTheme()
+  const palette = mapPalettes[theme]
   const mapRef = useRef<MapRef | null>(null)
   const lastCenteredSelectionIdRef = useRef<string | null>(null)
   const [measureState, setMeasureState] = useState<MeasureState>({
@@ -539,14 +610,160 @@ export function Map({
       zoom
     }
   }, [theatreQuery.data, zoom])
+  const mapLayers = useSelector(uiStore, (state) => state.context.mapLayers)
   const { mapItems, objectiveMarkers, frontline, flightGroups } = useMapItems({
     showGoalMarkers,
     showObjectiveMarkers: mapLayers.towns
   })
-  const visibleMapItems = useMemo(
-    () => mapItems.filter((item) => mapLayers[mapItemLayers[item.type]]),
-    [mapItems, mapLayers]
+  const careerAirframes = useSelector(activeStore, (state) => state.context.career?.airframes)
+  const careerBases = useMemo(() => {
+    const theatre = theatreQuery.data
+    if (!careerAirframes || !theatre) return []
+    const byBase = new globalThis.Map<string, { tails: string[]; flying: boolean }>()
+    for (const airframe of careerAirframes) {
+      if (airframe.status === 'destroyed') continue
+      const entry = byBase.get(airframe.location) ?? { tails: [], flying: false }
+      const type = getCareerAircraft(airframe.aircraftName)?.shortName ?? airframe.aircraftName
+      entry.tails.push(
+        `${type} #${airframe.tailNumber}${airframe.status === 'delivering' ? ' (delivery)' : ''}`
+      )
+      entry.flying ||= airframe.status === 'flying'
+      byBase.set(airframe.location, entry)
+    }
+    return [...byBase].flatMap(([name, info]) => {
+      const airdrome = theatre.airdromeDetails[name]
+      const lngLat = airdrome ? tryDcsPositionToLngLat(theatre.name, airdrome.x, airdrome.y) : null
+      return lngLat ? [{ name, lng: lngLat.lng, lat: lngLat.lat, ...info }] : []
+    })
+  }, [careerAirframes, theatreQuery.data])
+  const campaign = useSelector(activeStore, (state) => state.context)
+  const selectedPlayerFlight = useMemo(() => {
+    if (!selectedItem || !('id' in selectedItem)) return null
+    return (
+      campaign.coalitions.player.flightGroups.find((group) => group.id === selectedItem.id) ?? null
+    )
+  }, [campaign, selectedItem])
+  const showMissionFootprint = useSelector(uiStore, (state) => state.context.showMissionFootprint)
+  const routeArea = useMemo(() => {
+    if (!showMissionFootprint) return null
+    if (!selectedPlayerFlight || theatreQuery.data == null) return null
+    const coordinates: Array<[number, number]> = []
+    for (const waypoint of selectedPlayerFlight.flightplan.waypoints) {
+      const latLng = tryDcsPositionToLngLat(
+        theatreQuery.data!.name,
+        waypoint.position.x,
+        waypoint.position.y
+      )
+      if (!latLng) continue
+      const point: [number, number] = [latLng.lng, latLng.lat]
+      const previous = coordinates[coordinates.length - 1]
+      if (previous && previous[0] === point[0] && previous[1] === point[1]) continue
+      coordinates.push(point)
+    }
+    if (coordinates.length === 0) return null
+    if (coordinates.length === 1) return turf.point(coordinates[0]!)
+    // Mirrors mission culling: the route covers its convex hull, so a loop out and back to the base
+    // includes everything inside it rather than only a band along its legs.
+    return (
+      turf.convex(turf.featureCollection(coordinates.map((point) => turf.point(point)))) ??
+      turf.lineString(coordinates)
+    )
+  }, [showMissionFootprint, selectedPlayerFlight, theatreQuery.data])
+  const routeCorridor = useMemo(() => {
+    if (!routeArea) return null
+    const radiusKm = resolveCullingRadiusMeters(campaign.campaignParams?.cullingRadius) / 1000
+    return bufferCorridor(routeArea, radiusKm)
+  }, [campaign.campaignParams?.cullingRadius, routeArea])
+  const aircraftCorridor = useMemo(() => {
+    if (!routeArea) return null
+    const radiusKm =
+      resolveAircraftCullingRadiusMeters(campaign.campaignParams?.cullingAircraftRadius) / 1000
+    return bufferCorridor(routeArea, radiusKm)
+  }, [campaign.campaignParams?.cullingAircraftRadius, routeArea])
+  const samCorridor = useMemo(() => {
+    if (!routeArea) return null
+    const radiusKm = resolveSamCullingRadiusMeters(campaign.campaignParams?.cullingSamRadius) / 1000
+    return bufferCorridor(routeArea, radiusKm)
+  }, [campaign.campaignParams?.cullingSamRadius, routeArea])
+  const insideSamCorridor = useCallback(
+    (lng: number, lat: number) => {
+      if (!samCorridor) return true
+      return turf.booleanPointInPolygon(turf.point([lng, lat]), samCorridor)
+    },
+    [samCorridor]
   )
+  const insideRouteCorridor = useCallback(
+    (lng: number, lat: number) => {
+      if (!routeCorridor) return true
+      return turf.booleanPointInPolygon(turf.point([lng, lat]), routeCorridor)
+    },
+    [routeCorridor]
+  )
+  const insideAircraftCorridor = useCallback(
+    (lng: number, lat: number) => {
+      if (!aircraftCorridor) return true
+      return turf.booleanPointInPolygon(turf.point([lng, lat]), aircraftCorridor)
+    },
+    [aircraftCorridor]
+  )
+  const visibleMapItems = useMemo(
+    () =>
+      mapItems.filter((item) => {
+        if (routeCorridor && item.id !== selectedPlayerFlight?.id) {
+          // Mirrors mission culling: aircraft, long-range SAMs and everything else each have a band.
+          const inside =
+            item.type === 'Flight Group' || (item.type === 'Convoy' && item.kind !== 'road')
+              ? insideAircraftCorridor(item.position.lng, item.position.lat)
+              : item.type === 'SAM' && item.range >= longRangeSamMinRangeMeters
+                ? insideSamCorridor(item.position.lng, item.position.lat)
+                : insideRouteCorridor(item.position.lng, item.position.lat)
+          if (!inside) return false
+        }
+        switch (item.type) {
+          case 'Airdrome':
+            return mapLayers.airdromes
+          case 'Flight Group':
+            return mapLayers.flights
+          case 'Ground Group':
+            return mapLayers.ground
+          case 'Structure':
+            return mapLayers.structures
+          case 'SAM':
+            return mapLayers.sam
+          case 'EWR':
+            return mapLayers.ewr
+          case 'GCI':
+            return mapLayers.gci !== false
+          case 'Naval Group':
+            return mapLayers.naval !== false
+          case 'Downed Pilot':
+            return mapLayers.pilots !== false
+          case 'Convoy':
+            return mapLayers.convoys !== false
+          default:
+            return true
+        }
+      }),
+    [
+      insideAircraftCorridor,
+      insideRouteCorridor,
+      insideSamCorridor,
+      mapItems,
+      mapLayers,
+      routeCorridor,
+      selectedPlayerFlight?.id
+    ]
+  )
+  const visibleObjectiveMarkers = useMemo(
+    () =>
+      objectiveMarkers.filter(
+        (marker) =>
+          (marker.isGoal || mapLayers.towns) &&
+          insideRouteCorridor(marker.position.lng, marker.position.lat)
+      ),
+    [insideRouteCorridor, mapLayers.towns, objectiveMarkers]
+  )
+  const showSamRange = mapLayers.sam && mapLayers.samRange
 
   const measureSegments = useMemo<MeasureSegment[]>(() => {
     const segments: MeasureSegment[] = []
@@ -635,17 +852,9 @@ export function Map({
     return null
   }, [livePreviewItem, liveSelectedItem])
 
-  const campaign = useSelector(activeStore, (state) => state.context)
   const playerColor = getCoalitionColor('player', campaign.playerSide)
   const opponentColor = getCoalitionColor('opponent', campaign.playerSide)
-  const selectedPlayerFlight = useMemo(() => {
-    if (!selectedItem || !('id' in selectedItem)) return null
-    return (
-      campaign.coalitions.player.flightGroups.find((group) => group.id === selectedItem.id) ?? null
-    )
-  }, [campaign, selectedItem])
   const [routeDragPreview, setRouteDragPreview] = useState<RouteDragPreview | null>(null)
-  // Remounts the draggable markers after each drag so they follow the stored route.
   const [routeRevision, setRouteRevision] = useState(0)
   const editableFlight = useMemo(() => {
     if (!flightPlanDisplayItem || !selectedPlayerFlight) return null
@@ -780,9 +989,12 @@ export function Map({
   const groundGroupPath = useMemo(() => {
     if (!liveSelectedItem || !theatreQuery.data) return null
     const id = liveSelectedItem.id
+    // Under fog of war a sighting shows where the enemy was, not where it is or where it is going.
     const group =
       campaign.coalitions.player.groundGroups.find((g) => g.id === id) ??
-      campaign.coalitions.opponent.groundGroups.find((g) => g.id === id)
+      (isFogOfWarEnabled(campaign)
+        ? undefined
+        : campaign.coalitions.opponent.groundGroups.find((g) => g.id === id))
     if (!group) return null
     if (group.targetObjectiveId) {
       const targetObjective = theatreQuery.data.objectives.find(
@@ -844,9 +1056,18 @@ export function Map({
   }, [zoom])
 
   // Generate GeoJSON for SAM range circles
+  // The road (or air lift) still ahead of a selected supply convoy.
+  const selectedConvoyPath = useMemo(() => {
+    if (!liveSelectedItem || !('type' in liveSelectedItem) || liveSelectedItem.type !== 'Convoy') {
+      return null
+    }
+    if (liveSelectedItem.path.length < 2) return null
+    return turf.lineString(liveSelectedItem.path.map((point) => [point.lng, point.lat]))
+  }, [liveSelectedItem])
+
   const samRangeGeoJson = useMemo(() => {
     const features: GeoJSON.Feature<GeoJSON.Polygon>[] = []
-    if (!mapLayers.sam || !mapLayers.samRange) return turf.featureCollection(features)
+    if (!showSamRange) return turf.featureCollection(features)
 
     for (const item of visibleMapItems) {
       if (item.type !== 'SAM') continue
@@ -869,7 +1090,7 @@ export function Map({
     }
 
     return turf.featureCollection(features)
-  }, [mapLayers.sam, mapLayers.samRange, visibleMapItems])
+  }, [showSamRange, visibleMapItems])
 
   // Only show the map if the view state is available
   if (initialViewState == null) return null
@@ -883,7 +1104,7 @@ export function Map({
       <MaplibreMap
         ref={mapRef}
         initialViewState={initialViewState}
-        mapStyle={offlineCaucasusMapStyle}
+        mapStyle={getOfflineMapStyle(theme)}
         minZoom={3}
         maxZoom={CAUCASUS_DETAIL_MAX_ZOOM}
         onClick={handleMapClick}
@@ -943,6 +1164,20 @@ export function Map({
               })}
           </>
         )}
+        {selectedConvoyPath && (
+          <Source id="convoy-path-source" type="geojson" data={selectedConvoyPath}>
+            <Layer
+              id="convoy-path-line"
+              type="line"
+              paint={{
+                'line-color': '#f5d020',
+                'line-width': 2.5,
+                'line-opacity': 0.85,
+                'line-dasharray': [2, 1.5]
+              }}
+            />
+          </Source>
+        )}
         {/* SAM Range Circles - rendered first so they appear below other markers */}
         {samRangeGeoJson.features.length > 0 && (
           <Source id="sam-ranges-source" type="geojson" data={samRangeGeoJson}>
@@ -992,7 +1227,59 @@ export function Map({
             />
           </Source>
         )}
-        {mapLayers.frontline && frontline && (
+        {samCorridor && (
+          <Source id="culling-sam-source" type="geojson" data={samCorridor}>
+            <Layer
+              id="culling-sam-fill"
+              type="fill"
+              paint={{ 'fill-color': palette.signal, 'fill-opacity': 0.04 }}
+            />
+            <Layer
+              id="culling-sam-line"
+              type="line"
+              paint={{
+                'line-color': palette.signal,
+                'line-width': 1.5,
+                'line-opacity': 0.75,
+                'line-dasharray': [1, 2]
+              }}
+            />
+          </Source>
+        )}
+        {aircraftCorridor && (
+          <Source id="culling-aircraft-source" type="geojson" data={aircraftCorridor}>
+            <Layer
+              id="culling-aircraft-fill"
+              type="fill"
+              paint={{ 'fill-color': '#ffb000', 'fill-opacity': 0.05 }}
+            />
+            <Layer
+              id="culling-aircraft-line"
+              type="line"
+              paint={{
+                'line-color': '#ffb000',
+                'line-width': 1.5,
+                'line-opacity': 0.7,
+                'line-dasharray': [3, 2]
+              }}
+            />
+          </Source>
+        )}
+        {routeCorridor && (
+          <Source id="culling-radius-source" type="geojson" data={routeCorridor}>
+            <Layer
+              id="culling-radius-fill"
+              type="fill"
+              paint={{ 'fill-color': palette.accent, 'fill-opacity': 0.12 }}
+            />
+            <Layer
+              id="culling-radius-line"
+              type="line"
+              paint={{ 'line-color': palette.accent, 'line-width': 1.5, 'line-opacity': 0.7 }}
+            />
+          </Source>
+        )}
+        {mapLayers.frontline && !routeCorridor && frontline && (
           <Source id="frontline-source" type="geojson" data={frontline}>
             <Layer
               id="frontline-player"
@@ -1039,7 +1326,7 @@ export function Map({
                   ],
                   'circle-opacity': 0.85,
                   'circle-stroke-width': 2,
-                  'circle-stroke-color': '#090512'
+                  'circle-stroke-color': palette.outline
                 }}
               />
               <Layer
@@ -1081,7 +1368,7 @@ export function Map({
               id="measure-line-glow"
               type="line"
               paint={{
-                'line-color': '#0b0014',
+                'line-color': palette.casing,
                 'line-width': 7,
                 'line-opacity': 0.75
               }}
@@ -1090,7 +1377,7 @@ export function Map({
               id="measure-line"
               type="line"
               paint={{
-                'line-color': '#00ddff',
+                'line-color': palette.accent,
                 'line-width': 3,
                 'line-dasharray': [1.5, 1.2]
               }}
@@ -1106,7 +1393,7 @@ export function Map({
               anchor="center"
               style={{ zIndex: 35 }}
             >
-              <div className="pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-synthwave-dark/90 ring-2 ring-synthwave-cyan shadow-[0_0_12px_rgba(0,221,255,0.55)]">
+              <div className="pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-synthwave-dark/90 ring-2 ring-synthwave-cyan shadow-[0_0_12px_color-mix(in_srgb,var(--synthwave-cyan)_55%,transparent)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-synthwave-cyan" />
                 {index === 0 ? null : (
                   <span className="absolute translate-x-4 -translate-y-3 rounded bg-synthwave-dark/90 px-1.5 py-0.5 text-[10px] font-semibold text-synthwave-light ring-1 ring-synthwave-cyan/35">
@@ -1139,7 +1426,7 @@ export function Map({
             isSelected={liveSelectedItem?.id === item.id}
           />
         ))}
-        {objectiveMarkers.map((marker) => (
+        {visibleObjectiveMarkers.map((marker) => (
           <ObjectiveCircleMarker
             key={marker.id}
             marker={marker}
@@ -1147,6 +1434,9 @@ export function Map({
             onClick={() => onSelect(marker)}
             isSelected={liveSelectedItem?.id === marker.id}
           />
+        ))}
+        {careerBases.map((base) => (
+          <CareerBaseMarker key={`career-${base.name}`} base={base} />
         ))}
       </MaplibreMap>
       <DetailsCard

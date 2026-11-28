@@ -71,9 +71,8 @@ export const ah64dProfile: AircraftProfile = {
     {
       id: AGM114_2K2L,
       name: '2x AGM-114K + 2x AGM-114L Hellfire',
-      // Mixed racks cannot be distinguished from single-type racks in aggregated DCS ammo.
-      // Do not refund them using the same rounds a second time.
-      ammoNames: [],
+      ammoNames: ['agm114k', 'agm114l'],
+      ammoComposition: { agm114k: 2, agm114l: 2 },
       roundsPerStore: 4,
       stations: WING_STATIONS
     },
@@ -170,7 +169,7 @@ export const ah64dProfile: AircraftProfile = {
   loadouts: [
     stations(
       'cas-standard',
-      '8x AGM-114K, 2x M261 Hydra (19), IAFS',
+      'Close support - Mixed weapons',
       ['CAS', 'Ground Attack', 'Pinpoint Strike', 'CSAR'],
       {
         1: M261_MK151,
@@ -182,7 +181,7 @@ export const ah64dProfile: AircraftProfile = {
     ),
     stations(
       'cas-longbow-fcr',
-      '4x AGM-114K, 4x AGM-114L, 2x M261 Hydra (19), FCR, IAFS',
+      'Radar-assisted close support',
       ['CAS', 'Ground Attack', 'Pinpoint Strike', 'DEAD', 'Escort'],
       {
         1: M261_MK151,
@@ -195,7 +194,7 @@ export const ah64dProfile: AircraftProfile = {
     ),
     stations(
       'dead-hellfire-heavy',
-      '8x AGM-114L, 8x AGM-114K, FCR, IAFS',
+      'Air defense attack - Hellfire',
       ['DEAD', 'Pinpoint Strike', 'Ground Attack', 'Antiship Strike'],
       {
         1: AGM114K_4,
@@ -206,31 +205,21 @@ export const ah64dProfile: AircraftProfile = {
         6: FCR_APG78
       }
     ),
-    stations(
-      'attack-hydra-heavy',
-      '4x M261 Hydra M229 HEDP (19), IAFS',
-      ['CAS', 'Ground Attack', 'CSAR'],
-      {
-        1: M261_M229,
-        2: M261_M229,
-        3: M261_M229,
-        4: M261_M229,
-        5: IAFS_100
-      }
-    ),
-    stations(
-      'cas-night-illum',
-      '8x AGM-114K, 2x M261 M151/M257 Illum, FCR, IAFS',
-      ['CAS', 'CSAR', 'AFAC'],
-      {
-        1: M261_OUTBOARD_M257,
-        2: AGM114K_4,
-        3: AGM114K_4,
-        4: M261_OUTBOARD_M257,
-        5: IAFS_100,
-        6: FCR_APG78
-      }
-    )
+    stations('attack-hydra-heavy', 'Area attack - Rockets', ['CAS', 'Ground Attack', 'CSAR'], {
+      1: M261_M229,
+      2: M261_M229,
+      3: M261_M229,
+      4: M261_M229,
+      5: IAFS_100
+    }),
+    stations('cas-night-illum', 'Night support - Illumination', ['CAS', 'CSAR', 'AFAC'], {
+      1: M261_OUTBOARD_M257,
+      2: AGM114K_4,
+      3: AGM114K_4,
+      4: M261_OUTBOARD_M257,
+      5: IAFS_100,
+      6: FCR_APG78
+    })
   ],
   minorFailures: [
     { id: 'AN_APR39_FAILURE_SENSOR_NOSE_LEFT', label: 'APR-39 nose left sensor' },

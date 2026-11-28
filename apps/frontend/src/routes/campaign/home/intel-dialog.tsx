@@ -17,6 +17,7 @@ import { isFogOfWarEnabled } from '@/logic/systems/intel'
 import { activeStore } from '@/stores/active'
 
 import { AirOrderOfBattle } from './air-order-of-battle'
+import { getCoalitionSide, type PlayerSide } from './coalition-display'
 import { LogbookView } from './logbook-view'
 
 type Campaign = ReturnType<typeof activeStore.getSnapshot>['context']
@@ -50,13 +51,26 @@ function formatTime(value: string | Date) {
   })
 }
 
+/** Matches the map, which colours each side by the DCS coalition it fights for. */
+function sideColor(playerSide: PlayerSide, side: 'player' | 'opponent') {
+  return getCoalitionSide(side, playerSide) === 'blue' ? 'var(--friendly-blue)' : 'var(--enemy-red)'
+}
+
 /** Under fog of war the enemy's numbers are an estimate, rounded to the metric's step. */
 function estimate(value: number, step: number, fog: boolean) {
   if (!fog || step <= 1) return String(value)
   return `≈${Math.round(value / step) * step}`
 }
 
-function Sparkline({ samples, metric }: { samples: ForceSnapshot[]; metric: keyof SideStrength }) {
+function Sparkline({
+  samples,
+  metric,
+  playerSide
+}: {
+  samples: ForceSnapshot[]
+  metric: keyof SideStrength
+  playerSide: PlayerSide
+}) {
   const width = 300
   const height = 70
   const values = samples.flatMap((sample) => [sample.player[metric], sample.opponent[metric]])
@@ -75,14 +89,14 @@ function Sparkline({ samples, metric }: { samples: ForceSnapshot[]; metric: keyo
       <polyline
         points={line('opponent')}
         fill="none"
-        stroke="var(--enemy-red)"
+        stroke={sideColor(playerSide, 'opponent')}
         strokeWidth={1.5}
         vectorEffect="non-scaling-stroke"
       />
       <polyline
         points={line('player')}
         fill="none"
-        stroke="var(--friendly-blue)"
+        stroke={sideColor(playerSide, 'player')}
         strokeWidth={1.5}
         vectorEffect="non-scaling-stroke"
       />
@@ -98,7 +112,7 @@ function PostureCard({ campaign, side }: { campaign: Campaign; side: 'player' | 
     <div className="tactical-inset flex-1 rounded-md p-3 text-sm">
       <div
         className="retro-font mb-1 text-xs uppercase"
-        style={{ color: side === 'player' ? 'var(--friendly-blue)' : 'var(--enemy-red)' }}
+        style={{ color: sideColor(campaign.playerSide, side) }}
       >
         {side === 'player' ? 'Our posture' : 'Enemy posture'}
       </div>
@@ -119,6 +133,7 @@ function IntelReport() {
   const scenario = scenarios.find((entry) => entry.id === campaign.scenarioId)
   const theatre = theatres.find((entry) => entry.name === scenario?.theatreName)
   const fog = isFogOfWarEnabled(campaign)
+  const playerSide = campaign.playerSide
 
   const now: ForceSnapshot | null = theatre
     ? {
@@ -152,8 +167,10 @@ function IntelReport() {
         <div className="mb-2 flex items-center justify-between">
           <span className="retro-font text-xs uppercase text-primary">Force levels</span>
           <span className="text-[10px] uppercase tracking-wide text-secondary">
-            <span style={{ color: 'var(--friendly-blue)' }}>Ours</span> /{' '}
-            <span style={{ color: 'var(--enemy-red)' }}>Enemy{fog ? ' (estimate)' : ''}</span>
+            <span style={{ color: sideColor(playerSide, 'player') }}>Ours</span> /{' '}
+            <span style={{ color: sideColor(playerSide, 'opponent') }}>
+              Enemy{fog ? ' (estimate)' : ''}
+            </span>
             {' · '}
             {samples.length > 1 ? `since ${formatTime(samples[0]!.at)}` : 'history builds up'}
           </span>
@@ -168,12 +185,12 @@ function IntelReport() {
                 <div className="flex items-baseline justify-between text-xs">
                   <span className="text-secondary">{metric.label}</span>
                   <span className="tabular-nums">
-                    <span style={{ color: 'var(--friendly-blue)' }}>{ours}</span>
+                    <span style={{ color: sideColor(playerSide, 'player') }}>{ours}</span>
                     {change ? (
                       <span
                         className={cn(
                           'text-[10px]',
-                          change > 0 ? 'text-synthwave-cyan' : 'text-[#ef7f70]'
+                          change > 0 ? 'text-synthwave-cyan' : 'text-synthwave-pink-soft'
                         )}
                       >
                         {' '}
@@ -182,12 +199,14 @@ function IntelReport() {
                       </span>
                     ) : null}
                     <span className="text-secondary/50"> / </span>
-                    <span style={{ color: 'var(--enemy-red)' }}>
+                    <span style={{ color: sideColor(playerSide, 'opponent') }}>
                       {estimate(theirs, metric.round, fog)}
                     </span>
                   </span>
                 </div>
-                {samples.length > 1 ? <Sparkline samples={samples} metric={metric.key} /> : null}
+                {samples.length > 1 ? (
+                  <Sparkline samples={samples} metric={metric.key} playerSide={playerSide} />
+                ) : null}
               </div>
             )
           })}
@@ -239,8 +258,10 @@ function IntelReport() {
                   <span
                     className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
                     style={{
-                      background:
-                        entry.coalition === 'player' ? 'var(--friendly-blue)' : 'var(--enemy-red)'
+                      background: sideColor(
+                        playerSide,
+                        entry.coalition === 'player' ? 'player' : 'opponent'
+                      )
                     }}
                   />
                   <span className="text-synthwave-light/90">{entry.message}</span>

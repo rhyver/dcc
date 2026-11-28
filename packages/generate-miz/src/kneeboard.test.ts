@@ -523,6 +523,68 @@ describe('kneeboard TACAN summaries', () => {
 })
 
 describe('generateMizFromCampaign kneeboards', () => {
+  test('packages career telemetry with matching unit names and configured thresholds', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'dcc-career-telemetry-'))
+    const mizPath = path.join(dir, 'mission.miz')
+    try {
+      const startTime = new Date('2026-01-01T12:00:00Z')
+      const campaign = createCampaign(startTime)
+      campaign.scenarioId = 'red-bullet'
+      campaign.mode = 'career'
+      const faction = factions.find((entry) => entry.id === 'usa-2004')!
+      const template = templates.find((entry) => entry.name === faction.templateName)!
+      const group = createFlightGroup('career-flight', 'Enfield-1', startTime)
+      group.homeBase = 'Kobuleti'
+      group.aircrafts[0]!.client = true
+      Object.assign(campaign.coalitions.player, {
+        id: faction.id,
+        countryName: faction.countryName,
+        groundUnitTypes: template.groundUnitTypes,
+        aircraftTypes: faction.aircraftTypes,
+        flightGroups: [group],
+        airdromeNames: ['Kobuleti']
+      })
+      campaign.career = schemas.campaign.career.parse({
+        preferredAircraft: 'F-16C_50',
+        money: 100,
+        airframes: [
+          {
+            id: 'owned',
+            tailNumber: '01',
+            aircraftName: 'F-16C_50',
+            condition: 'new',
+            integrity: 1,
+            location: 'Kobuleti',
+            status: 'flying',
+            acquiredAt: startTime
+          }
+        ],
+        sortie: {
+          flightGroupId: group.id,
+          callsign: group.callsign,
+          homeBase: 'Kobuleti',
+          startedAt: startTime,
+          members: [{ unitName: 'Enfield-1-1', airframeId: 'owned' }]
+        }
+      })
+      const result = await generateMizFromCampaign(
+        campaign,
+        theatres.find((entry) => entry.name === 'Caucasus')!,
+        mizPath
+      )
+      if (result.isErr()) throw result.error
+      const zip = new AdmZip(mizPath)
+      const mission = zip.getEntry('mission')!.getData().toString('utf-8')
+      const state = zip.getEntry('l10n/DEFAULT/state.lua')!.getData().toString('utf-8')
+      expect(mission).toContain('careerTelemetry')
+      expect(mission).toContain('positiveGLimit')
+      expect(mission).toContain('Enfield-1-1')
+      expect(state).toContain('function DCC.createCareerTelemetry')
+      expect(state).toContain('missionState.aircraftUsage = careerTelemetry.usage')
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
   test.each([
     ['west-germany-1985', 'east-germany-1985', 1985],
     ['usa-germany-1955', 'russia-germany-1955', 1955],

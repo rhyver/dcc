@@ -658,7 +658,8 @@ export function applyMissionStateUpdate(campaign: Campaign, missionState: Missio
     applyConvoyMissionState(draft, missionState, elapsedSeconds)
     draft.lastMissionImportKey = missionStateImportKey(missionState)
     if (missionDate) {
-      draft.time = missionDate
+      // Never wind the clock back past what the campaign already simulated.
+      if (missionDate.getTime() > draft.time.getTime()) draft.time = missionDate
       draft.timeTarget = undefined
     }
 

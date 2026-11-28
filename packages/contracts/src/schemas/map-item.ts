@@ -85,7 +85,7 @@ export const NavalGroupMapItem = mapItem.extend({
 
 export const ConvoyMapItem = mapItem.extend({
   type: z.literal('Convoy'),
-  kind: z.enum(['road', 'air']),
+  kind: z.enum(['road', 'air', 'airlift']),
   from: z.string(),
   to: z.string(),
   vehicles: z.number().int().nonnegative(),

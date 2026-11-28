@@ -113,7 +113,7 @@ export const a10aProfile: AircraftProfile = {
     { num: 11, label: 'R tip' }
   ],
   loadouts: [
-    stations('cas-maverick', '6x AGM-65D, 4x Mk-82, 2x LAU-68, AIM-9M, ECM', ['CAS'], {
+    stations('cas-maverick', 'Close support - Mavericks', ['CAS'], {
       1: AIM9M_PAIR,
       2: LAU68_M151,
       3: AGM65D_TRIPLE,
@@ -125,24 +125,19 @@ export const a10aProfile: AircraftProfile = {
       10: LAU68_M151,
       11: ECM
     }),
-    stations(
-      'cas-rockeye',
-      '2x AGM-65K, 4x Mk-20, 2x LAU-68, AIM-9M, ECM',
-      ['CAS', 'Ground Attack'],
-      {
-        1: AIM9M_PAIR,
-        2: LAU68_M151,
-        3: AGM65K,
-        4: MK20,
-        5: MK20,
-        7: MK20,
-        8: MK20,
-        9: AGM65K,
-        10: LAU68_M151,
-        11: ECM
-      }
-    ),
-    stations('attack-cbu97', '2x AGM-65K, 4x CBU-97, 2x CBU-87, AIM-9M, ECM', ['Ground Attack'], {
+    stations('cas-rockeye', 'Close support - Rockeye', ['CAS', 'Ground Attack'], {
+      1: AIM9M_PAIR,
+      2: LAU68_M151,
+      3: AGM65K,
+      4: MK20,
+      5: MK20,
+      7: MK20,
+      8: MK20,
+      9: AGM65K,
+      10: LAU68_M151,
+      11: ECM
+    }),
+    stations('attack-cbu97', 'Area attack - Cluster bombs', ['Ground Attack'], {
       1: AIM9M_PAIR,
       2: CBU87,
       3: AGM65K,
@@ -154,21 +149,16 @@ export const a10aProfile: AircraftProfile = {
       10: CBU87,
       11: ECM
     }),
-    stations(
-      'strike-mk84',
-      '4x Mk-84, 2x Mk-82, AIM-9M, ECM',
-      ['Pinpoint Strike', 'Runway Attack'],
-      {
-        1: AIM9M_PAIR,
-        3: MK84,
-        4: MK84,
-        5: MK82,
-        7: MK82,
-        8: MK84,
-        9: MK84,
-        11: ECM
-      }
-    )
+    stations('strike-mk84', 'Heavy bomb strike', ['Pinpoint Strike', 'Runway Attack'], {
+      1: AIM9M_PAIR,
+      3: MK84,
+      4: MK84,
+      5: MK82,
+      7: MK82,
+      8: MK84,
+      9: MK84,
+      11: ECM
+    })
   ],
   // Failures the module lets a mission arm that leave the aircraft flyable and able to fight.
   minorFailures: [

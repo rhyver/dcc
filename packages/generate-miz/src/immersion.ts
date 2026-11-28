@@ -289,8 +289,9 @@ function missionCountry(mission: Mission, coalition: Coalition) {
 
 /**
  * Puts the campaign's supply convoys into the mission where they are: trucks on the roads still
- * ahead of them, helicopter lifts flying to the node they feed. Only convoys the culling plan keeps
- * are emitted. Their group names let the mission state report positions and losses back.
+ * ahead of them, helicopter lifts flying to the node they feed, and transport aircraft flying to the
+ * node they drop over. Only convoys the culling plan keeps are emitted. Their group names let the
+ * mission state report positions and losses back.
  */
 export function addSupplyConvoys(
   mission: Mission,
@@ -317,27 +318,34 @@ export function addSupplyConvoys(
       if (remaining.length < 2) continue
       const groupName = `${CONVOY_PREFIX}${coalition}-${convoy.id}`
 
-      if (convoy.kind === 'air') {
-        const helicopter = kit.helicopter[0]
-        if (!helicopter) continue
+      if (convoy.kind !== 'road') {
+        const aircraft = convoy.kind === 'airlift' ? kit.transport[0] : kit.helicopter[0]
+        if (!aircraft) continue
         if (cullingPlan && !cullingPlan.includesAircraftPath(remaining)) continue
         const liftPath = spacedAlong(remaining, taken, 80)
         const start = liftPath[0]!
         taken.push(start)
-        country.helicopter ??= { group: [] }
-        country.helicopter.group.push(
-          ambientFlight({
-            name: groupName,
-            aircraft: helicopter,
-            start,
-            end: remaining.at(-1)!,
-            landing: { airdromeId: theatre.airdromeDetails[convoy.to]?.id },
-            lateActivation: false,
-            skill: resolveAiSkill(campaign, coalition, 'Average'),
-            callsignIndex: added.length,
-            nextId
-          })
-        )
+        const group = ambientFlight({
+          name: groupName,
+          aircraft,
+          start,
+          end: remaining.at(-1)!,
+          // Helicopters land at the node; a transport aircraft drops the cargo over it.
+          landing: aircraft.helicopter
+            ? { airdromeId: theatre.airdromeDetails[convoy.to]?.id }
+            : undefined,
+          lateActivation: false,
+          skill: resolveAiSkill(campaign, coalition, 'Average'),
+          callsignIndex: added.length,
+          nextId
+        })
+        if (aircraft.helicopter) {
+          country.helicopter ??= { group: [] }
+          country.helicopter.group.push(group)
+        } else {
+          country.plane ??= { group: [] }
+          country.plane.group.push(group)
+        }
         added.push(groupName)
         emitted += 1
         continue
@@ -601,7 +609,7 @@ export function addAmbientAirTraffic(
     if (!country || airdromes.length < 2) continue
     const kit = eraKit(campaign, coalition)
 
-    // Helicopters fly the supply lifts (see addSupplyConvoys); ambient traffic is fixed-wing.
+    // Supply lifts and airlifts are campaign convoys (see addSupplyConvoys); this is background.
     for (const [kind, options, min, max] of [
       ['transport', kit.transport, 60_000, 900_000]
     ] as const) {

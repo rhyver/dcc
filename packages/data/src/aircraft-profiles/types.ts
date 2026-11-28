@@ -15,6 +15,8 @@ export type ProfileWeapon = {
   name: string
   /** Names Unit.getAmmo may report for this store, compared after normalizeAmmoName. */
   ammoNames: string[]
+  /** Exact per-store counts when a rack carries several ammunition types. */
+  ammoComposition?: Readonly<Record<string, number>>
   /** Rounds getAmmo counts per store carried (a rocket pod reports its rockets). */
   roundsPerStore: number
   /** Not bought or tracked (drop tanks). */

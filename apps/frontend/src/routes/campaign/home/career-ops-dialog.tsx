@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { useSelector } from '@xstate/store/react'
-import { airActivity, resolveAirActivity, schemas } from '@dcc/contracts'
-import type * as z from 'zod'
+import { schemas } from '@dcc/contracts'
 import { getCareerAircraft } from '@dcc/data'
-import { Coins, Pencil, Plane, Plus, Radio, Trash2, Users, Warehouse } from 'lucide-react'
+import { Coins, Plane, Plus, Radio, Trash2, Users, Warehouse } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { AIRCRAFT_ROLE_LABELS } from '@/lib/aircraft-display'
@@ -19,15 +18,16 @@ import {
   canFlyCareerFlight,
   getAvailablePilots,
   getCareerLoadouts,
+  getRecommendedCareerLoadout,
   getLoadoutShortfall,
   getReadyAirframes
 } from '@/logic/career/career'
 import { hasFlightGroupTakenOff } from '@/logic/entities/flight-status'
 import { activeStore } from '@/stores/active'
 import { canCreateManualFlightGroup } from '@/logic/systems/spawn/manual-flight-group'
-import { ImmersionOptions } from '../components/immersion-options'
 import { PlayerParkingSelect } from '../components/player-parking-select'
 import { CareerPresetEditor } from './career-preset-editor'
+import { CareerLoadoutPicker } from './career-loadout-picker'
 import { CareerRadioDialog } from './career-radio-dialog'
 
 /** DCS flights hold four aircraft: the player and up to three wingmen. */
@@ -44,19 +44,6 @@ function formatTakeoff(start: Date, now: Date) {
  * The career's home screen for flying: pick one of your aircraft, a mission leaving from its base,
  * a loadout and wingmen, then crew the sortie.
  */
-type EnemySkill = NonNullable<
-  NonNullable<z.infer<typeof schemas.campaign.campaign>['campaignParams']>['enemySkill']
->
-
-const enemySkillOptions: Array<{ value: EnemySkill | 'default'; label: string; hint: string }> = [
-  { value: 'default', label: 'Default', hint: 'Generator defaults (High, ships Excellent)' },
-  { value: 'Average', label: 'Average', hint: 'Every enemy AI at Average' },
-  { value: 'Good', label: 'Good', hint: 'Every enemy AI at Good' },
-  { value: 'High', label: 'High', hint: 'Every enemy AI at High' },
-  { value: 'Excellent', label: 'Excellent', hint: 'Every enemy AI at Excellent' },
-  { value: 'Random', label: 'Random', hint: 'DCS rolls a random skill for each enemy unit' }
-]
-
 export function CareerOpsDialog({
   open,
   onOpenChange,
@@ -85,14 +72,10 @@ export function CareerOpsDialog({
   const [loadoutId, setLoadoutId] = useState<string | null>(null)
   const [wingmen, setWingmen] = useState<Array<{ airframeId: string; pilotId: string }>>([])
   const [radioOpen, setRadioOpen] = useState(false)
-  const airActivityValue = useSelector(activeStore, (state) =>
-    resolveAirActivity(state.context.campaignParams?.airActivity)
-  )
-  const enemySkill = useSelector(
-    activeStore,
-    (state) => state.context.campaignParams?.enemySkill ?? 'default'
-  )
   const [presetEditor, setPresetEditor] = useState<{ presetId?: string; key: number } | null>(null)
+
+  // The takeoff button keeps this mounted; skip the planning work below while it is closed.
+  if (!open) return null
 
   const readyAirframes = career ? getReadyAirframes(career) : []
   const airframe =
@@ -127,12 +110,11 @@ export function CareerOpsDialog({
 
   if (!career || !aircraft) return null
 
-  // Until you pick one, start from the best loadout your stock can actually arm.
+  // Until you choose otherwise, use suitable stores the whole flight can arm.
   const flightSize = 1 + wingmen.length
-  const canArm = (entry: (typeof loadouts)[number]) =>
-    getLoadoutShortfall(career, aircraft, entry, flightSize).length === 0
   const loadout =
-    loadouts.find((entry) => entry.id === loadoutId) ?? loadouts.find(canArm) ?? loadouts[0]
+    loadouts.find((entry) => entry.id === loadoutId) ??
+    getRecommendedCareerLoadout(career, aircraft, mission?.task, flightSize)
   const pilots = getAvailablePilots(career)
   const baseAirframes = base ? getReadyAirframes(career, base, aircraft.aircraftName) : []
   const usedAirframeIds = new Set([airframe?.id, ...wingmen.map((w) => w.airframeId)])
@@ -169,6 +151,7 @@ export function CareerOpsDialog({
   const selectAirframe = (id: string) => {
     setAirframeId(id)
     setFlightGroupId(null)
+    setLoadoutId(null)
     setWingmen([])
   }
 
@@ -224,63 +207,6 @@ export function CareerOpsDialog({
             </Button>
           </div>
         ) : null}
-
-        <div className="flex flex-wrap items-center gap-2 rounded border border-white/10 bg-black/20 px-3 py-2 text-sm">
-          <span className="text-xs font-semibold uppercase tracking-[0.15em] text-white/50">
-            Enemy AI skill
-          </span>
-          {enemySkillOptions.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              title={option.hint}
-              onClick={() =>
-                activeStore.send({
-                  type: 'setEnemySkill',
-                  enemySkill: option.value === 'default' ? undefined : option.value
-                })
-              }
-              className={cn(
-                'rounded border px-2 py-0.5 text-xs transition-colors',
-                enemySkill === option.value
-                  ? 'border-synthwave-cyan/60 bg-synthwave-cyan/15 text-synthwave-cyan'
-                  : 'border-white/15 text-white/60 hover:bg-white/5 hover:text-white'
-              )}
-            >
-              {option.label}
-            </button>
-          ))}
-          <span className="ml-auto text-xs text-white/40">
-            Applies to every enemy aircraft, SAM, ground unit and ship in the next mission
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 rounded border border-white/10 bg-black/20 px-3 py-2 text-sm">
-          <span className="text-xs font-semibold uppercase tracking-[0.15em] text-white/50">
-            Air activity
-          </span>
-          <input
-            type="range"
-            min={airActivity.min}
-            max={airActivity.max}
-            step={airActivity.step}
-            value={airActivityValue}
-            aria-label="AI air activity multiplier"
-            className="w-48 accent-synthwave-cyan"
-            onChange={(event) =>
-              activeStore.send({ type: 'setAirActivity', airActivity: Number(event.target.value) })
-            }
-          />
-          <span className="w-12 text-synthwave-cyan">x{airActivityValue.toFixed(2)}</span>
-          <span className="ml-auto text-xs text-white/40">
-            How many AI packages (CAP, strike, SEAD, CAS) both sides keep in the air. Builds up over
-            the next campaign hours
-          </span>
-        </div>
-
-        <div className="rounded border border-white/10 bg-black/20 px-3 py-2 text-sm">
-          <ImmersionOptions compact />
-        </div>
 
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden text-sm lg:grid-cols-[1fr_1.3fr_1.3fr]">
           {/* 1. Aircraft */}
@@ -478,59 +404,19 @@ export function CareerOpsDialog({
               <h3 className="text-xs font-semibold uppercase tracking-[0.15em] text-white/50">
                 3 · Loadout
               </h3>
-              <Button
-                size="sm"
-                variant="outline"
-                className="ml-auto h-6 px-2 text-xs"
-                onClick={() => setPresetEditor({ key: Date.now() })}
-              >
-                <Plus className="mr-0.5 h-3 w-3" />
-                New preset
-              </Button>
             </div>
-            <div className="synthwave-scrollbar max-h-48 space-y-1 overflow-y-auto">
-              {loadouts.map((entry) => {
-                const own = career.presets.some((preset) => preset.id === entry.id)
-                const short =
-                  getLoadoutShortfall(career, aircraft, entry, 1 + wingmen.length).length > 0
-                return (
-                  <div
-                    key={entry.id}
-                    className={cn(
-                      'flex items-center gap-2 rounded border px-2 py-1.5',
-                      loadout?.id === entry.id
-                        ? 'border-synthwave-cyan/60 bg-synthwave-cyan/10'
-                        : 'border-white/10 bg-white/[0.03]'
-                    )}
-                  >
-                    <button
-                      type="button"
-                      className="flex-1 text-left"
-                      onClick={() => setLoadoutId(entry.id)}
-                    >
-                      {entry.name}
-                    </button>
-                    {mission && entry.tasks.includes(mission.task) ? (
-                      <span className="text-[10px] uppercase text-synthwave-cyan">suggested</span>
-                    ) : null}
-                    {own ? <span className="text-[10px] uppercase text-white/45">mine</span> : null}
-                    {short ? (
-                      <span className="text-[10px] uppercase text-synthwave-pink">short</span>
-                    ) : null}
-                    {own ? (
-                      <button
-                        type="button"
-                        className="text-white/50 hover:text-white"
-                        title="Edit preset"
-                        onClick={() => setPresetEditor({ presetId: entry.id, key: Date.now() })}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                    ) : null}
-                  </div>
-                )
-              })}
-            </div>
+            <CareerLoadoutPicker
+              career={career}
+              aircraft={aircraft}
+              task={mission?.task}
+              loadouts={loadouts}
+              selected={loadout}
+              flightSize={flightSize}
+              automatic={!loadouts.some((entry) => entry.id === loadoutId)}
+              onSelect={setLoadoutId}
+              onNewPreset={() => setPresetEditor({ key: Date.now() })}
+              onEditPreset={(presetId) => setPresetEditor({ presetId, key: Date.now() })}
+            />
 
             <div className="mt-1 flex items-center">
               <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-white/50">
@@ -671,6 +557,7 @@ export function CareerOpsDialog({
             open
             aircraftName={aircraft.aircraftName}
             presetId={presetEditor.presetId}
+            sourceLoadoutId={loadout?.id}
             onClose={(savedId) => {
               setPresetEditor(null)
               if (savedId) setLoadoutId(savedId)

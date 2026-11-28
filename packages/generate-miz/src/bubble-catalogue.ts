@@ -13,6 +13,7 @@ import {
   germanyIadsControllingCoalition,
   germanyIadsOwnersFromObjectives,
   germanyIadsSamGroupName,
+  germanyIadsSiteFieldedBy,
   getAircraftProfile,
   getGermanyIadsSites,
   isGermanyIadsTheatre,
@@ -125,6 +126,8 @@ export type BubbleEntry = {
   frequency?: number
   /** Blue is the player. A GCI van spawns aircraft of the other side only. */
   side?: 'blue' | 'red'
+  /** An authored search radar Skynet registers while this group is present. */
+  iadsEwr?: boolean
 }
 
 const AIR_TO_AIR_TASKS = new Set(['CAP', 'Escort', 'Intercept', 'Fighter Sweep'])
@@ -758,9 +761,9 @@ export function buildBubbleCatalogue(
         if (ahead.length < 2) continue
         const groupName = `${CONVOY_GROUP_PREFIX}${coalition}-${convoy.id}`
         const next = ahead[1]
-        if (convoy.kind === 'air') {
-          const helicopter = kit.helicopter[0]
-          if (!helicopter || !next) continue
+        if (convoy.kind !== 'road') {
+          const aircraft = convoy.kind === 'airlift' ? kit.transport[0] : kit.helicopter[0]
+          if (!aircraft || !next) continue
           const enter = TRANSPORT_ENTER_METERS
           entries.push({
             id: convoy.id,
@@ -771,25 +774,25 @@ export function buildBubbleCatalogue(
             y: convoy.position.y,
             enter,
             leave: Math.round(enter * LEAVE_RATIO),
-            category: 'helicopter',
-            altitude: helicopter.altitude,
-            speed: helicopter.speed,
+            category: aircraft.helicopter ? 'helicopter' : 'airplane',
+            altitude: aircraft.altitude,
+            speed: aircraft.speed,
             task: 'Transport',
             side: bubbleSide(coalition),
             route: ahead.slice(0, 8).map((point) => ({
               x: point.x,
               y: point.y,
-              alt: helicopter.altitude,
-              speed: helicopter.speed,
+              alt: aircraft.altitude,
+              speed: aircraft.speed,
               action: 'Turning Point' as const
             })),
             units: Array.from({ length: convoy.vehicles }, (_, index) => ({
               name: `${groupName}-${index + 1}`,
-              type: helicopter.type,
+              type: aircraft.type,
               x: convoy.position.x,
               y: convoy.position.y,
               heading: headingToward(convoy.position, next),
-              payload: aircraftPayload(helicopter.type, 'Transport')
+              payload: aircraftPayload(aircraft.type, 'Transport')
             }))
           })
           continue
@@ -864,6 +867,9 @@ export function buildBubbleCatalogue(
       const definition = aircraftByName.get(lead.aircraftName)
       const helicopter = definition?.isHelicopter === true
       const field = theatre.airdromeDetails[flight.homeBase]
+      // Carrier decks and FARPs are not airbases the bubble can park on; the flight joins once
+      // it is airborne instead of retrying a ramp spawn every pass.
+      if (ramp && !field) continue
       const origin = ramp && field ? field : flight.position
       const waypoint = flight.flightplan.waypoints.find(
         (point) => Math.hypot(point.position.x - origin.x, point.position.y - origin.y) > 100
@@ -932,6 +938,7 @@ export function buildBubbleCatalogue(
       const site = livingGermanyIadsSite(authored, campaign.germanyIadsDeadUnits)
       if (!site || site.units.length === 0) continue
       const coalition = germanyIadsControllingCoalition(site, owners)
+      if (!germanyIadsSiteFieldedBy(site, coalition)) continue
       const countryId = countryIdFor(campaign, coalition)
       if (countryId == null) continue
       const mode = cullingPlan.getSamMode(
@@ -952,6 +959,7 @@ export function buildBubbleCatalogue(
         kind: parked ? 'static' : radar || site.kind === 'support' ? 'ground' : 'sam',
         groupName: site.kind === 'sam' ? germanyIadsSamGroupName(site, coalition) : site.id,
         side: bubbleSide(coalition),
+        ...(radar && coalition === 'opponent' ? { iadsEwr: true } : {}),
         skill: resolveAiSkill(campaign, coalition, 'High'),
         countryId,
         x: site.x,

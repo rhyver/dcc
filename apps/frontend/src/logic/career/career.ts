@@ -17,6 +17,7 @@ import {
   type CareerRadioPlan
 } from '@dcc/data'
 import type * as z from 'zod'
+import { applyAircraftWear } from './aircraft-wear'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type Career = z.infer<typeof schemas.campaign.career>
@@ -352,6 +353,41 @@ export function getCareerLoadouts(career: Career, aircraft: CareerAircraft): Car
         pylons: preset.pylons.map((pylon) => ({ ...pylon }))
       }))
   ]
+}
+
+/** Prefer suitable stores for the mission; a stock shortage must not silently switch its role. */
+export function getRecommendedCareerLoadout(
+  career: Career,
+  aircraft: CareerAircraft,
+  task: FlightGroup['task'] | undefined,
+  flightSize = 1
+): CareerLoadout | undefined {
+  const loadouts = getCareerLoadouts(career, aircraft)
+  const suitable = task ? loadouts.filter((entry) => entry.tasks.includes(task)) : []
+  const candidates = suitable.length > 0 ? suitable : loadouts
+  return (
+    candidates.find(
+      (entry) => getLoadoutShortfall(career, aircraft, entry, flightSize).length === 0
+    ) ?? candidates[0]
+  )
+}
+
+/** A readable per-aircraft summary, grouping stores carried on several stations. */
+export function getCareerLoadoutSummary(aircraft: CareerAircraft, loadout: CareerLoadout) {
+  const stores = new Map<string, { name: string; count: number }>()
+  for (const pylon of loadout.pylons) {
+    const current = stores.get(pylon.CLSID)
+    if (current) current.count += 1
+    else
+      stores.set(pylon.CLSID, {
+        name: aircraft.weapons.find((weapon) => weapon.id === pylon.CLSID)?.name ?? pylon.CLSID,
+        count: 1
+      })
+  }
+  return (
+    [...stores.values()].map((store) => `${store.count}× ${store.name}`).join(' · ') ||
+    'No external stores'
+  )
 }
 
 /** Whether every store sits on a station the module accepts it on. */
@@ -794,25 +830,59 @@ function findFriendlyAirfield(campaign: Campaign, theatre: Theatre, position: Po
 type MissionAmmo = NonNullable<MissionState['landedUnits'][number]['ammo']>
 
 /** Stores still on the aircraft, by weapon id, or undefined when DCS did not report ammunition. */
-function countRemainingStores(
+export function countRemainingStores(
   aircraft: CareerAircraft | undefined,
   loaded: Record<string, number>,
   ammo: MissionAmmo | undefined
 ) {
   if (!ammo || !aircraft) return undefined
-  const remaining: Record<string, number> = {}
-  for (const [weaponId, loadedCount] of Object.entries(loaded)) {
+  const loadedWeapons = Object.entries(loaded).flatMap(([weaponId, loadedCount]) => {
     const weapon = aircraft.weapons.find((entry) => entry.id === weaponId)
-    if (!weapon) continue
-    const names = new Set(weapon.ammoNames)
-    const rounds = ammo
-      .filter((entry) =>
-        [entry.typeName, entry.displayName].some(
-          (name) => name != null && names.has(normalizeAmmoName(name))
-        )
+    return weapon ? [{ weapon, loadedCount }] : []
+  })
+  const knownNames = new Set(loadedWeapons.flatMap(({ weapon }) => weapon.ammoNames))
+  const roundsByName = new Map<string, number>()
+  for (const entry of ammo) {
+    const name = [entry.typeName, entry.displayName]
+      .filter((candidate): candidate is string => candidate != null)
+      .map(normalizeAmmoName)
+      .find((candidate) => knownNames.has(candidate))
+    if (name) roundsByName.set(name, (roundsByName.get(name) ?? 0) + entry.count)
+  }
+
+  // DCS reports ammo by type across the whole aircraft. Account for each round once, crediting
+  // single-type racks before mixed racks where the remaining rack identity is ambiguous.
+  const remaining: Record<string, number> = {}
+  loadedWeapons.sort(
+    (left, right) =>
+      Number(Boolean(left.weapon.ammoComposition)) -
+        Number(Boolean(right.weapon.ammoComposition)) ||
+      left.weapon.ammoNames.length - right.weapon.ammoNames.length
+  )
+  for (const { weapon, loadedCount } of loadedWeapons) {
+    if (weapon.ammoComposition) {
+      const components = Object.entries(weapon.ammoComposition)
+      const stores = Math.min(
+        loadedCount,
+        ...components.map(([name, count]) => Math.floor((roundsByName.get(name) ?? 0) / count))
       )
-      .reduce((sum, entry) => sum + entry.count, 0)
-    remaining[weaponId] = Math.min(loadedCount, Math.floor(rounds / weapon.roundsPerStore))
+      remaining[weapon.id] = stores
+      for (const [name, count] of components) {
+        roundsByName.set(name, (roundsByName.get(name) ?? 0) - stores * count)
+      }
+      continue
+    }
+
+    const available = weapon.ammoNames.reduce((sum, name) => sum + (roundsByName.get(name) ?? 0), 0)
+    const stores = Math.min(loadedCount, Math.floor(available / weapon.roundsPerStore))
+    remaining[weapon.id] = stores
+    let toAccountFor = stores * weapon.roundsPerStore
+    for (const name of weapon.ammoNames) {
+      const rounds = roundsByName.get(name) ?? 0
+      const used = Math.min(toAccountFor, rounds)
+      if (used > 0) roundsByName.set(name, rounds - used)
+      toAccountFor -= used
+    }
   }
   return remaining
 }
@@ -912,6 +982,17 @@ export function settleCareerSortie(
     const endIntegrity =
       integrityFrom(landed?.life, landed?.life0) ?? integrityFrom(atEnd?.life, atEnd?.life0)
     if (endIntegrity != null) airframe.integrity = Math.min(airframe.integrity, endIntegrity)
+    const usage = missionState.aircraftUsage?.[member.unitName]
+    const wear = applyAircraftWear(airframe, usage)
+    if (usage && wear) {
+      const percent = Object.values(wear).reduce((sum, value) => sum + value, 0) * 100
+      lines.push(
+        `${who}: ${(usage.flightSeconds / 3600).toFixed(2)} h, ${usage.weaponsReleased} weapons, ${usage.gunRoundsFired} gun rounds; operational wear ${percent.toFixed(2)}%`
+      )
+      lines.push(
+        `${who}: estimated G ${usage.minG.toFixed(1)} to ${usage.peakG.toFixed(1)}, ${usage.hardLandings} hard landings; max touchdown sink ${usage.maxLandingSinkRate.toFixed(1)} m/s`
+      )
+    }
 
     if (endPosition) {
       const airfield = findFriendlyAirfield(campaign, theatre, endPosition)

@@ -47,7 +47,6 @@ type CampaignStepProps = {
   installedMods?: readonly string[]
   escalationEnabled: boolean
   eraDurationDays: number
-  onSelectCampaignMode: (mode: CampaignMode) => void
   onSelectAcquisitionRule: (rule: CareerAcquisitionRule) => void
   onSelectCareerAircraft: (aircraftName: string) => void
   onToggleEscalation: (enabled: boolean) => void
@@ -82,7 +81,6 @@ export function CampaignStep({
   installedMods,
   escalationEnabled,
   eraDurationDays,
-  onSelectCampaignMode,
   onSelectAcquisitionRule,
   onSelectCareerAircraft,
   onToggleEscalation,
@@ -154,121 +152,94 @@ export function CampaignStep({
             })}
           </div>
         </div>
-        <div className="rounded-md border border-synthwave-purple/45 bg-synthwave-dark/78 p-3 backdrop-blur">
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <div className="retro-font text-sm tracking-wide text-synthwave-cyan">
-              CAMPAIGN MODE
+        {campaignMode === 'career' ? (
+          <div className="rounded-md border border-synthwave-purple/45 bg-synthwave-dark/78 p-3 backdrop-blur">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <div className="retro-font text-sm tracking-wide text-synthwave-cyan">
+                CAREER SETUP
+              </div>
+              <div className="text-[0.65rem] uppercase tracking-[0.18em] text-synthwave-light/45">
+                Fly one owned aircraft; earn money, buy aircraft, stores and wingmen
+              </div>
             </div>
-            <div className="text-[0.65rem] uppercase tracking-[0.18em] text-synthwave-light/45">
-              {campaignMode === 'career'
-                ? 'Fly one owned aircraft; earn money, buy aircraft, stores and wingmen'
-                : 'Pick any flight of your coalition'}
+            <div className="mt-2 flex items-center gap-2">
+              <div className="text-[0.65rem] uppercase tracking-[0.18em] text-synthwave-light/45">
+                Aircraft rule
+              </div>
+              {(
+                [
+                  {
+                    rule: 'fidelity' as const,
+                    label: 'FIDELITY',
+                    hint: "Only your coalition's aircraft"
+                  },
+                  { rule: 'arcade' as const, label: 'ARCADE', hint: 'Any aircraft, any side' }
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.rule}
+                  type="button"
+                  title={option.hint}
+                  className={cn(
+                    'rounded border px-2.5 py-1 text-xs transition-all',
+                    acquisitionRule === option.rule
+                      ? 'border-synthwave-cyan bg-synthwave-cyan/10 text-white'
+                      : 'border-synthwave-purple/45 text-synthwave-light hover:border-synthwave-cyan'
+                  )}
+                  onClick={() => onSelectAcquisitionRule(option.rule)}
+                >
+                  <span className="retro-font tracking-wide">{option.label}</span>
+                  <span className="ml-1.5 text-synthwave-light/55">{option.hint}</span>
+                </button>
+              ))}
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                { mode: 'classic' as const, label: 'CLASSIC', hint: 'The coalition is yours' },
-                { mode: 'career' as const, label: 'CAREER', hint: 'One pilot, one budget' }
-              ] as const
-            ).map((option) => (
-              <button
-                key={option.mode}
-                type="button"
-                className={cn(
-                  'rounded-md border p-2.5 text-left transition-all',
-                  campaignMode === option.mode
-                    ? 'border-synthwave-cyan bg-synthwave-cyan/10 text-white'
-                    : 'border-synthwave-purple/45 text-synthwave-light hover:border-synthwave-cyan'
-                )}
-                onClick={() => onSelectCampaignMode(option.mode)}
-              >
-                <div className="retro-font text-sm tracking-wide">{option.label}</div>
-                <div className="mt-0.5 text-xs text-synthwave-light/55">{option.hint}</div>
-              </button>
-            ))}
-          </div>
-          {campaignMode === 'career' ? (
-            <>
-              <div className="mt-2 flex items-center gap-2">
-                <div className="text-[0.65rem] uppercase tracking-[0.18em] text-synthwave-light/45">
-                  Aircraft rule
-                </div>
-                {(
-                  [
-                    {
-                      rule: 'fidelity' as const,
-                      label: 'FIDELITY',
-                      hint: "Only your coalition's aircraft"
-                    },
-                    { rule: 'arcade' as const, label: 'ARCADE', hint: 'Any aircraft, any side' }
-                  ] as const
-                ).map((option) => (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {careerAircraft.map((aircraft) => {
+                const isMod =
+                  aircraftCatalog.find((entry) => entry.name === aircraft.aircraftName)?.isMod ??
+                  false
+                return (
                   <button
-                    key={option.rule}
+                    key={aircraft.aircraftName}
                     type="button"
-                    title={option.hint}
                     className={cn(
-                      'rounded border px-2.5 py-1 text-xs transition-all',
-                      acquisitionRule === option.rule
+                      'flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs transition-all',
+                      careerAircraftName === aircraft.aircraftName
                         ? 'border-synthwave-cyan bg-synthwave-cyan/10 text-white'
                         : 'border-synthwave-purple/45 text-synthwave-light hover:border-synthwave-cyan'
                     )}
-                    onClick={() => onSelectAcquisitionRule(option.rule)}
+                    onClick={() => onSelectCareerAircraft(aircraft.aircraftName)}
                   >
-                    <span className="retro-font tracking-wide">{option.label}</span>
-                    <span className="ml-1.5 text-synthwave-light/55">{option.hint}</span>
+                    <Plane className="h-3.5 w-3.5" />
+                    {aircraft.displayName}
+                    {isMod ? (
+                      <span className="rounded border border-synthwave-pink/40 bg-synthwave-pink/10 px-1 py-0.5 text-[0.55rem] uppercase text-synthwave-pink">
+                        MOD
+                      </span>
+                    ) : null}
                   </button>
-                ))}
-              </div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {careerAircraft.map((aircraft) => {
-                  const isMod =
-                    aircraftCatalog.find((entry) => entry.name === aircraft.aircraftName)?.isMod ??
-                    false
-                  return (
-                    <button
-                      key={aircraft.aircraftName}
-                      type="button"
-                      className={cn(
-                        'flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs transition-all',
-                        careerAircraftName === aircraft.aircraftName
-                          ? 'border-synthwave-cyan bg-synthwave-cyan/10 text-white'
-                          : 'border-synthwave-purple/45 text-synthwave-light hover:border-synthwave-cyan'
-                      )}
-                      onClick={() => onSelectCareerAircraft(aircraft.aircraftName)}
-                    >
-                      <Plane className="h-3.5 w-3.5" />
-                      {aircraft.displayName}
-                      {isMod ? (
-                        <span className="rounded border border-synthwave-pink/40 bg-synthwave-pink/10 px-1 py-0.5 text-[0.55rem] uppercase text-synthwave-pink">
-                          MOD
-                        </span>
-                      ) : null}
-                    </button>
-                  )
-                })}
-                {careerAircraft.length === 0 ? (
-                  <div className="text-xs text-synthwave-pink">
-                    No career aircraft in your coalition. Pick another faction or switch to Arcade.
-                  </div>
-                ) : null}
-              </div>
-              {selectedCareerAircraft &&
-              selectedOpponentFaction &&
-              isFactionCareerAircraft(
-                selectedCareerAircraft,
-                selectedOpponentFaction.aircraftTypes
-              ) ? (
-                <div className="mt-2 flex items-center gap-1.5 text-xs text-synthwave-cyan/80">
-                  <TriangleAlert className="h-3.5 w-3.5" />
-                  The enemy flies the {selectedCareerAircraft.displayName} too: telling friend from
-                  foe by eye gets harder.
+                )
+              })}
+              {careerAircraft.length === 0 ? (
+                <div className="text-xs text-synthwave-pink">
+                  No career aircraft in your coalition. Pick another faction or switch to Arcade.
                 </div>
               ) : null}
-            </>
-          ) : null}
-        </div>
+            </div>
+            {selectedCareerAircraft &&
+            selectedOpponentFaction &&
+            isFactionCareerAircraft(
+              selectedCareerAircraft,
+              selectedOpponentFaction.aircraftTypes
+            ) ? (
+              <div className="mt-2 flex items-center gap-1.5 text-xs text-synthwave-cyan/80">
+                <TriangleAlert className="h-3.5 w-3.5" />
+                The enemy flies the {selectedCareerAircraft.displayName} too: telling friend from
+                foe by eye gets harder.
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         {step === 'era' || escalationEnabled ? (
           <div className="grid gap-2 sm:grid-cols-2">
             {eraMenuOptions.map((era) => {
@@ -288,7 +259,7 @@ export function CampaignStep({
                     isEscalation && isSelected && 'sm:col-span-2',
                     'bg-synthwave-dark/78 shadow-[0_18px_45px_rgba(0,0,0,0.22)] backdrop-blur',
                     isSelected
-                      ? 'border-synthwave-pink text-white shadow-[0_0_32px_rgba(217,68,58,0.24)]'
+                      ? 'border-synthwave-pink text-white shadow-[0_0_32px_color-mix(in_srgb,var(--synthwave-pink)_24%,transparent)]'
                       : 'border-synthwave-purple/45 text-synthwave-light hover:border-synthwave-cyan hover:bg-synthwave-purple/10'
                   )}
                 >
@@ -405,8 +376,8 @@ export function CampaignStep({
                           'bg-synthwave-dark/78 backdrop-blur',
                           isSelected
                             ? isActive
-                              ? 'border-synthwave-pink text-white shadow-[inset_3px_0_0_var(--synthwave-pink),0_0_24px_rgba(217,68,58,0.2)]'
-                              : 'border-synthwave-cyan/80 bg-synthwave-cyan/[0.06] text-white shadow-[inset_3px_0_0_var(--synthwave-cyan),0_0_20px_rgba(232,183,48,0.12)]'
+                              ? 'border-synthwave-pink text-white shadow-[inset_3px_0_0_var(--synthwave-pink),0_0_24px_color-mix(in_srgb,var(--synthwave-pink)_20%,transparent)]'
+                              : 'border-synthwave-cyan/80 bg-synthwave-cyan/[0.06] text-white shadow-[inset_3px_0_0_var(--synthwave-cyan),0_0_20px_color-mix(in_srgb,var(--synthwave-cyan)_12%,transparent)]'
                             : 'border-synthwave-purple/45 text-synthwave-light hover:border-synthwave-cyan hover:bg-synthwave-purple/10',
                           isConflict && !isSelected && 'opacity-45'
                         )}

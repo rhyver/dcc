@@ -14,6 +14,7 @@ import { addGroundGroups } from './add-ground-groups'
 import { addNavalGroups } from './add-naval-groups'
 import { addStructures } from './add-structures'
 import { type BubbleEntry, buildBubbleCatalogue } from './bubble-catalogue'
+import { createCareerTelemetryConfig } from './career-telemetry'
 import { getFrontlineSegments } from './frontline'
 import { buildIadsConfig, type MissionIadsConfig } from './iads'
 import {
@@ -36,6 +37,7 @@ import {
 import { buildMissionCullingPlan, type MissionCullingManifest } from './mission-culling'
 import { forcedOptions, options } from './options'
 import bubbleLuaScript from './scripts/bubble.lua?raw'
+import careerTelemetryLuaScript from './scripts/career-telemetry.lua?raw'
 import casLuaScript from './scripts/cas.lua?raw'
 import ctldLuaScript from './scripts/ctld.lua?raw'
 import dccIadsLuaScript from './scripts/dcc_iads.lua?raw'
@@ -86,6 +88,7 @@ type MissionTriggerRule = {
 type MissionTriggerRules = Record<number, MissionTriggerRule>
 
 type MissionScriptConfig = {
+  careerTelemetry?: ReturnType<typeof createCareerTelemetryConfig>
   missionId: string
   sortieId: string
   flightGroups: MissionFlightConfig[]
@@ -221,7 +224,7 @@ function createMissionMapConfig(theatre: z.infer<typeof schemas.theatre>) {
 
 function createWelcomeMessage(
   flightGroups: MissionFlightConfig[],
-  options: { ewrEnabled: boolean; carrierOpsEnabled: boolean; gciStationEnabled: boolean }
+  options: { ewrEnabled: boolean; carrierOpsEnabled: boolean }
 ): MissionWelcomeMessage | undefined {
   const features = new Set<string>()
 
@@ -245,7 +248,7 @@ function createWelcomeMessage(
     features.add('CSAR pilot status, smoke, and pickup')
   }
 
-  if (options.gciStationEnabled) {
+  if (flightGroups.some((flightGroup) => flightGroup.client && flightGroup.nativeGci)) {
     features.add('MiG-29 GCI (KRU) covering the theatre')
   }
 
@@ -904,10 +907,7 @@ export async function generateMizFromCampaign(
   }
 
   const germanyIads = addGermanyIads(mission, campaign, theatre, cullingPlan)
-  const iadsConfig = buildIadsConfig(mission, campaign, theatre)
-  if (iadsConfig && germanyIads) {
-    iadsConfig.commandCenters.push(...germanyIads.commandCenters)
-  }
+  const iadsConfig = buildIadsConfig(mission, campaign, theatre, germanyIads)
   if (iadsRequested && !iadsConfig) {
     delete (mission.trig as MissionTriggerTables).actions[8]
     delete (mission.trig as MissionTriggerTables).actions[9]
@@ -944,18 +944,22 @@ export async function generateMizFromCampaign(
   )
   const welcomeMessage = createWelcomeMessage(flightGroupsResult.value, {
     ewrEnabled,
-    carrierOpsEnabled: carrierOps.length > 0,
-    gciStationEnabled: gciStations.length > 0
+    carrierOpsEnabled: carrierOps.length > 0
   })
   const bubble = buildBubbleCatalogue(campaign, theatre, cullingPlan)
   const scriptConfig: MissionScriptConfig = {
+    ...(campaign.career?.sortie ? { careerTelemetry: createCareerTelemetryConfig(campaign) } : {}),
     missionId: campaign.id,
     sortieId: campaign.activeSortieId ?? crypto.randomUUID(),
     flightGroups: flightGroupsResult.value,
     ...(carrierOps.length > 0 ? { carrierOps } : {}),
     crashPilotSurvivalChance: config.packages.CSAR.pilotSurvivalChance,
     ...(welcomeMessage ? { welcomeMessage } : {}),
-    ...(cullingPlan.enabled ? { cullingManifest: cullingPlan.manifest } : {}),
+    // The bubble omits ground groups even with culling off; without a manifest the debrief would
+    // read every omitted group as wiped out.
+    ...(cullingPlan.enabled || campaign.campaignParams?.worldMode === 'bubble'
+      ? { cullingManifest: cullingPlan.manifest }
+      : {}),
     ...(bubble.length > 0 ? { bubble } : {}),
     immersion: createImmersionScriptConfig(campaign, mission, ambientSchedule),
     ...(theatre.info.magneticVariationDegrees != null
@@ -1085,7 +1089,10 @@ export async function generateMizFromCampaign(
   zip.addFile('l10n/DEFAULT/dictionary', Buffer.from('dictionary = ' + dictionaryLua, 'utf-8'))
   zip.addFile('l10n/DEFAULT/mapResource', Buffer.from('mapResource = ' + mapResourceLua, 'utf-8'))
   zip.addFile('l10n/DEFAULT/mist.lua', Buffer.from(mistLuaScript, 'utf-8'))
-  zip.addFile('l10n/DEFAULT/state.lua', Buffer.from(stateLuaScript, 'utf-8'))
+  zip.addFile(
+    'l10n/DEFAULT/state.lua',
+    Buffer.from(`${careerTelemetryLuaScript}\n${stateLuaScript}`, 'utf-8')
+  )
   zip.addFile('l10n/DEFAULT/ctld.lua', Buffer.from(ctldLuaScript, 'utf-8'))
   zip.addFile('l10n/DEFAULT/splash_damage.lua', Buffer.from(splashDamageLuaScript, 'utf-8'))
   zip.addFile('l10n/DEFAULT/cas.lua', Buffer.from(casLuaScript, 'utf-8'))

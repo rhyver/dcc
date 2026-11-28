@@ -173,7 +173,7 @@ export const su25Profile: AircraftProfile = {
     { num: 10, label: 'R rail' }
   ],
   loadouts: [
-    stations('cas-s8', '4x S-8KOM pods, 2x RBK-250, 2x tanks, 2x R-60M', ['CAS'], {
+    stations('cas-s8', 'Close support - Rockets', ['CAS'], {
       1: R60M,
       2: S8KOM,
       3: S8KOM,
@@ -185,24 +185,19 @@ export const su25Profile: AircraftProfile = {
       9: S8KOM,
       10: R60M
     }),
-    stations(
-      'cas-fab250',
-      '4x FAB-250, 2x S-13 pods, 2x tanks, 2x R-60M',
-      ['CAS', 'Ground Attack'],
-      {
-        1: R60M,
-        2: S13,
-        3: FUEL,
-        4: FAB250,
-        5: FAB250,
-        6: FAB250,
-        7: FAB250,
-        8: FUEL,
-        9: S13,
-        10: R60M
-      }
-    ),
-    stations('attack-rbk500', '6x RBK-500AO, 2x tanks, 2x R-60M', ['Ground Attack'], {
+    stations('cas-fab250', 'Close support - Bombs', ['CAS', 'Ground Attack'], {
+      1: R60M,
+      2: S13,
+      3: FUEL,
+      4: FAB250,
+      5: FAB250,
+      6: FAB250,
+      7: FAB250,
+      8: FUEL,
+      9: S13,
+      10: R60M
+    }),
+    stations('attack-rbk500', 'Area attack - Cluster bombs', ['Ground Attack'], {
       1: R60M,
       2: RBK500AO,
       3: RBK500AO,
@@ -214,41 +209,31 @@ export const su25Profile: AircraftProfile = {
       9: RBK500AO,
       10: R60M
     }),
-    stations(
-      'strike-guided',
-      '2x Kh-29L, 4x Kh-25ML, 2x S-8KOM pods, 2x R-60M',
-      ['Pinpoint Strike'],
-      {
-        1: R60M,
-        2: S8KOM,
-        3: KH25ML,
-        4: KH25ML,
-        5: KH29L,
-        6: KH29L,
-        7: KH25ML,
-        8: KH25ML,
-        9: S8KOM,
-        10: R60M
-      }
-    ),
-    stations(
-      'attack-fab500',
-      '6x FAB-500, 2x tanks, 2x R-60M',
-      ['Pinpoint Strike', 'Ground Attack'],
-      {
-        1: R60M,
-        2: FAB500,
-        3: FAB500,
-        4: FAB500,
-        5: FUEL,
-        6: FUEL,
-        7: FAB500,
-        8: FAB500,
-        9: FAB500,
-        10: R60M
-      }
-    ),
-    stations('runway-betab', '8x BetAB-500ShP, 2x R-60M', ['Runway Attack'], {
+    stations('strike-guided', 'Precision missile strike', ['Pinpoint Strike'], {
+      1: R60M,
+      2: S8KOM,
+      3: KH25ML,
+      4: KH25ML,
+      5: KH29L,
+      6: KH29L,
+      7: KH25ML,
+      8: KH25ML,
+      9: S8KOM,
+      10: R60M
+    }),
+    stations('attack-fab500', 'Heavy bomb attack', ['Pinpoint Strike', 'Ground Attack'], {
+      1: R60M,
+      2: FAB500,
+      3: FAB500,
+      4: FAB500,
+      5: FUEL,
+      6: FUEL,
+      7: FAB500,
+      8: FAB500,
+      9: FAB500,
+      10: R60M
+    }),
+    stations('runway-betab', 'Runway strike - Penetrator bombs', ['Runway Attack'], {
       1: R60M,
       2: BETAB500SHP,
       3: BETAB500SHP,

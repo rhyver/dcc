@@ -115,7 +115,20 @@ describe('sortie integration boundaries', () => {
     campaign.activeSortieStartedAt = campaignTime
     campaign.time = new Date(campaignTime.getTime() + 30_000)
     const stale = missionState({ sortieId: 'current-export', time: 12 * 3600 + 15 })
-    expect(applyLiveSortie(campaign, stale)).toBe(campaign)
+    const held = applyLiveSortie(campaign, stale)
+    expect(held.time).toEqual(campaign.time)
+    // DCS is still loading; the campaign waits for it instead of running the sortie twice.
+    expect(held.timeMultiplier).toBe(0)
+    expect(applyLiveSortie(held, stale)).toBe(held)
+  })
+
+  test('the debrief never winds the campaign clock back', () => {
+    const campaign = createCampaign()
+    campaign.activeSortieId = 'current-export'
+    campaign.activeSortieStartedAt = campaignTime
+    campaign.time = new Date(campaignTime.getTime() + 180_000)
+    const debrief = missionState({ sortieId: 'current-export', time: 12 * 3600 + 60 })
+    expect(applyMissionStateUpdate(campaign, debrief).time).toEqual(campaign.time)
   })
 
   test.each(['blue', 'red'] as const)(

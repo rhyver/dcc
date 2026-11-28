@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { schemas } from '@dcc/contracts'
 import {
+  AH64D_STORES,
   aircraftProfiles,
   careerAircraft,
   careerRewards,
@@ -16,11 +17,14 @@ import {
   abortCareerSortie,
   buyAirframe,
   claimCareerMission,
+  countRemainingStores,
   deleteCareerMission,
   fitRouteToWaypointLimit,
   createInitialCareer,
   getArmedFailures,
   getCareerLoadouts,
+  getCareerLoadoutSummary,
+  getRecommendedCareerLoadout,
   getCareerRadioPlan,
   getKillReward,
   getLoadoutShortfall,
@@ -33,6 +37,7 @@ import {
   isLoadoutValid,
   launchCareerSortie,
   releaseBareCareerSlots,
+  repairAirframe,
   saveCareerPreset,
   sellAirframe,
   setCareerRadioPlan,
@@ -169,6 +174,57 @@ describe('career purchases', () => {
 })
 
 describe('career sorties', () => {
+  test.each([
+    [2, 2, 0, 1],
+    [4, 0, 1, 0],
+    [6, 2, 1, 1]
+  ])('returns only complete Apache racks with %i K and %i L rounds', (k, l, pure, mixed) => {
+    const apache = getCareerAircraft('AH-64D_BLK_II')
+    const pureRack = AH64D_STORES.AGM114K_4
+    const mixedRack = AH64D_STORES.AGM114_2K2L
+    expect(
+      countRemainingStores(apache, { [pureRack]: 1, [mixedRack]: 1 }, [
+        { typeName: 'weapons.missiles.AGM_114K', displayName: 'AGM-114K', count: k },
+        { typeName: 'weapons.missiles.AGM_114L', displayName: 'AGM-114L', count: l }
+      ])
+    ).toEqual({ [pureRack]: pure, [mixedRack]: mixed })
+  })
+
+  test('mission telemetry settles once, adds wear to damage, and repairs preserve usage history', () => {
+    const campaign = crewedCampaign()
+    const state = missionState({
+      aircraftUsage: {
+        'Enfield-1-1': {
+          flightSeconds: 3600,
+          takeoffs: 1,
+          landings: 1,
+          weaponsReleased: 2,
+          gunRoundsFired: 100,
+          peakG: 8,
+          minG: -1,
+          overstressGSeconds: 2,
+          hardLandings: 1,
+          maxLandingSinkRate: 4
+        }
+      },
+      landedUnits: [
+        { name: 'Enfield-1-1', type: MIG, x: cochstedt.x, y: cochstedt.y, life: 40, life0: 50 }
+      ]
+    })
+    const lines = settleCareerSortie(campaign, state, germany, { taskCompleted: false })
+    const airframe = campaign.career!.airframes[0]!
+    expect(airframe.integrity).toBeLessThan(0.8)
+    expect(airframe.usage?.flightSeconds).toBe(3600)
+    expect(lines.some((line) => line.includes('hard landings'))).toBe(true)
+    const integrity = airframe.integrity
+    settleCareerSortie(campaign, state, germany, { taskCompleted: false })
+    expect(airframe.integrity).toBe(integrity)
+    expect(airframe.usage?.flightSeconds).toBe(3600)
+    campaign.career!.money = 1_000_000
+    expect(repairAirframe(campaign.career!, mig29, airframe.id, campaign.time).ok).toBe(true)
+    expect(airframe.integrity).toBe(1)
+    expect(airframe.usage?.hardLandings).toBe(1)
+  })
   function crewedCampaign() {
     const campaign = careerCampaign()
     const career = campaign.career!
@@ -377,6 +433,47 @@ describe('career upkeep', () => {
 })
 
 describe('career presets', () => {
+  test('automatic loadouts match the mission and check stores for every aircraft', () => {
+    const career = careerCampaign().career!
+    const aircraft = {
+      ...mig29,
+      loadouts: [
+        { id: 'other-role', name: 'Other role', tasks: ['Ground Attack'], pylons: [] },
+        {
+          id: 'heavy-cap',
+          name: 'Heavy CAP',
+          tasks: ['CAP'],
+          pylons: [
+            { num: 1, CLSID: R73 },
+            { num: 2, CLSID: R73 }
+          ]
+        },
+        { id: 'light-cap', name: 'Light CAP', tasks: ['CAP'], pylons: [{ num: 1, CLSID: R73 }] }
+      ]
+    } satisfies typeof mig29
+    career.inventory[MIG] = { [R73]: 4 }
+    expect(getRecommendedCareerLoadout(career, aircraft, 'CAP', 2)?.id).toBe('heavy-cap')
+    career.inventory[MIG]![R73] = 3
+    expect(getRecommendedCareerLoadout(career, aircraft, 'CAP', 2)?.id).toBe('light-cap')
+    career.inventory[MIG]![R73] = 0
+    expect(getRecommendedCareerLoadout(career, aircraft, 'CAP', 2)?.id).toBe('heavy-cap')
+  })
+
+  test('loadout summaries group repeated stores and handle an empty aircraft', () => {
+    const loadout = {
+      id: 'summary',
+      name: 'Summary',
+      tasks: [],
+      pylons: [
+        { num: 1, CLSID: R73 },
+        { num: 2, CLSID: R73 }
+      ]
+    }
+    expect(getCareerLoadoutSummary(mig29, loadout)).toBe(
+      `2× ${mig29.weapons.find((weapon) => weapon.id === R73)!.name}`
+    )
+    expect(getCareerLoadoutSummary(mig29, { ...loadout, pylons: [] })).toBe('No external stores')
+  })
   test('every built-in loadout respects the module station rules', () => {
     for (const loadout of mig29.loadouts) {
       expect(isLoadoutValid(mig29, loadout.pylons), loadout.id).toBe(true)

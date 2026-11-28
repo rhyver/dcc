@@ -19,6 +19,7 @@ import { hasFlightGroupTakenOff } from '@/logic/entities/flight-status'
 import { calculateDistance } from '@/logic/utils/calculate-distance'
 
 import { resolveSpawnContext } from './spawn/packages/common'
+import { isAirborneConvoy } from './supply-convoys'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type Coalition = z.infer<typeof schemas.coalition>
@@ -56,6 +57,18 @@ export const TARGET_INTEL_MAX_AGE_MS = 3 * 3_600_000
 
 export function isFogOfWarEnabled(campaign: Pick<Campaign, 'campaignParams'>) {
   return campaign.campaignParams?.fogOfWar === true
+}
+
+/**
+ * The community fork kept fog of war on unless it was switched off, and only then tracked intel.
+ * Its saves carry intel without the flag; keep their fog instead of revealing every enemy.
+ */
+export function migrateLegacyFogOfWar(draft: Campaign) {
+  if (draft.campaignParams?.fogOfWar != null) return
+  const tracked = draft.coalitions.player.intel != null || draft.coalitions.opponent.intel != null
+  if (!tracked) return
+  draft.campaignParams ??= {}
+  draft.campaignParams.fogOfWar = true
 }
 
 function era(campaign: Campaign) {
@@ -184,7 +197,7 @@ function enemyUnits(campaign: Campaign, enemy: Coalition) {
       id: convoy.id,
       kind: 'convoy',
       position: convoy.position,
-      range: convoy.kind === 'air' ? 'air' : 'ground'
+      range: isAirborneConvoy(convoy) ? 'air' : 'ground'
     })
   }
   for (const group of side.flightGroups) {

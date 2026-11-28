@@ -92,14 +92,15 @@ To work on a single app, filter the task, for example
   Run `bun run cache:map` without that filter to cache all theatres, including South Atlantic.
   Without a theatre's archive, its kneeboard route map omits terrain features.
 - **New campaign systems:** new campaigns enable campaign weather, fog of war, and finite
-  aircraft inventories. Existing campaigns retain their fixed sky, visibility, unlimited
-  aircraft, and continuous supply unless those systems were already enabled. Germany campaigns
-  start with physical supply convoys; the World menu can also enable them in other theatres.
+  aircraft inventories. Existing campaigns retain their fixed sky, visibility, and unlimited
+  aircraft unless those systems were already enabled. Campaigns in every theatre run physical
+  supply convoys, including existing campaigns that never chose a supply mode; the World menu
+  switches a campaign back to continuous supply.
   Live bubble mode is experimental and opt-in; corridor generation remains the default.
 - **Community helicopters:** AH-6J/MH-6J require their DCS mods. DCC detects installed mods and
   filters rosters and career purchases; exporting a flight with a missing mod reports the
-  affected aircraft. Apache mixed-store ammunition is not refunded when DCS cannot identify
-  the originating launcher unambiguously.
+  affected aircraft. Career debriefs return complete Apache mixed racks only when DCS reports
+  enough rounds of each type, with each round counted once.
 
 The Germany/career/HQ additions are adapted from
 [Samuelblew's DCC Project Germany](https://github.com/Samuelblew/DCC-Project-Germany-/commit/508d2041cac5c26adc6c5455a460c8234b96030f).

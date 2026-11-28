@@ -14,6 +14,7 @@ import * as z from 'zod'
 
 import type { MissionFlightConfig } from './add-flight-groups'
 import { resolveAiSkill } from './ai-skill'
+import { gciPictureAnchors } from './gci-anchors'
 import { addPersistentEwrGroups } from './iads'
 import type { MissionCullingPlan } from './mission-culling'
 
@@ -39,6 +40,12 @@ export function addGciStations(
 ): PlayerGciStation[] {
   const planned = planCampaignGciStations(campaign, theatre)
   const spawned: PlayerGciStation[] = []
+  // The live bubble spawns every other EWR on approach under the same unit name, so only the
+  // picture anchors and the reserves it skips may stay resident.
+  const residentEwrIds =
+    campaign.campaignParams?.worldMode === 'bubble'
+      ? gciPictureAnchors(campaign, theatre).ewrs
+      : undefined
   for (const coalition of ['player', 'opponent'] as const) {
     if (coalition === 'player' && !campaignHasFulcrum(campaign)) continue
     const country = mission.coalition[coalition === 'player' ? 'blue' : 'red'].country?.[0]
@@ -51,6 +58,7 @@ export function addGciStations(
       campaign,
       coalition,
       (ewr) =>
+        (residentEwrIds == null || ewr.id.startsWith('gci-ewr-') || residentEwrIds.has(ewr.id)) &&
         GCI_PICTURE_RADAR_TYPES.has(ewr.type) &&
         stations.some(
           (station) =>
@@ -241,5 +249,5 @@ export const addPlayerGciStation = (
 ) => addPlayerGciStations(mission, campaign, theatre, undefined, options)[0] ?? null
 
 export { FULCRUM_AIRCRAFT_NAME, GCI_RANGE_METERS }
-export { gciPictureAnchors } from './gci-anchors'
+export { gciPictureAnchors }
 export { GCI_CHANNEL } from '@dcc/data'

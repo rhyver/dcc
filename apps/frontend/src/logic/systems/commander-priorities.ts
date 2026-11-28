@@ -37,7 +37,8 @@ const MISSION_BY_KIND: Record<string, MissionPriority> = {
   strategicStrike: 'strategic',
   cap: 'dca',
   intercept: 'dca',
-  sweep: 'dca'
+  sweep: 'dca',
+  antiship: 'antiship'
 }
 
 const INDUSTRY = new Set(['Factory', 'Factory 2', 'Power Plant', 'Oil Platform'])
@@ -57,7 +58,7 @@ function targetFamily(kind: string, targetType: string): TargetPriority | undefi
   if (targetType === 'Command Center') return 'command'
   if (INDUSTRY.has(targetType)) return 'industry'
   if (LOGISTICS.has(targetType)) return 'logistics'
-  if (targetType === 'Ground Group' || targetType === 'raid') return 'groundForces'
+  if (targetType === 'Ground Group' || targetType === 'Barrack') return 'groundForces'
   return undefined
 }
 

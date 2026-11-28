@@ -143,6 +143,9 @@ local function stringifyName(name)
     return tostring(name)
 end
 
+local careerTelemetry = DCC.createCareerTelemetry(config.careerTelemetry)
+missionState.aircraftUsage = careerTelemetry.usage
+
 local function cacheUnitData(unitData, groupData, categoryName, coalitionName)
     if not unitData or not unitData.name then
         return
@@ -722,6 +725,7 @@ local function collectPositions(label, callback, fallback)
 end
 
 local function writeState()
+    careerTelemetry.sample(timer.getTime())
     missionState.groupPositions.blue.aircraft = collectPositions(
         'blue aircraft positions',
         function() return getAircraftGroupPositions("blue") end,
@@ -838,6 +842,7 @@ getInitiatorGroup = function(initiator)
 end
 
 local function handleEvent(event)
+    careerTelemetry.event(event, timer.getTime())
     -- UNIT DESTRUCTION
     if event.id == world.event.S_EVENT_UNIT_LOST then
         debugLog('S_EVENT_UNIT_LOST')
@@ -1560,5 +1565,12 @@ setupRecoveryMenus()
 setupCarrierOps()
 saveState('startup')
 scheduleAutosave()
+if config.careerTelemetry and #config.careerTelemetry > 0 then
+    timer.scheduleFunction(function()
+        if missionState.missionEnded then return nil end
+        careerTelemetry.sample(timer.getTime())
+        return timer.getTime() + 0.2
+    end, {}, timer.getTime() + 0.2)
+end
 
 debugLog('DCC State tracking initialized')

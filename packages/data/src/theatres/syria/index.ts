@@ -2,6 +2,7 @@ import { schemas } from '@dcc/contracts'
 import * as z from 'zod'
 
 import { airdromeDetails } from './airdrome-details'
+import { connections } from './connections'
 import { objectives } from './objectives'
 import { targets } from './targets'
 
@@ -9,6 +10,7 @@ export const syria: z.infer<typeof schemas.theatre> = {
   name: 'Syria',
   objectives,
   targets,
+  connections,
   airdromeDetails,
   info: {
     center: {

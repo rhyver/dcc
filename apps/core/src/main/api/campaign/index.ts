@@ -41,6 +41,7 @@ type AppSettings = {
   aiApiKey?: string
   aiModel?: string
   disableAutoUpdate?: boolean
+  theme?: 'synthwave' | 'tactical'
   lastViewPath?: string
   hasCompletedWelcome?: boolean
 }

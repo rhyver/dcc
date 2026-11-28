@@ -11,6 +11,34 @@ const set = {
 }
 
 describe('commander priorities', () => {
+  test('ground forces never does not suppress an incoming air raid', () => {
+    const campaign = { priorities: { hq: false, targets: { groundForces: 0 } } }
+    expect(isPlanSuppressed(campaign, 'player', { kind: 'intercept', targetType: 'raid' })).toBe(
+      false
+    )
+    expect(isPlanSuppressed(campaign, 'player', { kind: 'cas', targetType: 'Ground Group' })).toBe(
+      true
+    )
+    expect(isPlanSuppressed(campaign, 'player', { kind: 'strike', targetType: 'Barrack' })).toBe(
+      true
+    )
+  })
+
+  test('all anti-shipping levels have distinct scheduling weights', () => {
+    const scores = [1, 2, 3, 4, 5].map((antiship) =>
+      priorityScore({ priorities: { hq: false, missions: { antiship } } }, 'player', {
+        kind: 'antiship',
+        targetType: 'surface-combatant'
+      })
+    )
+    expect(scores.every((score, index) => index === 0 || score > scores[index - 1]!)).toBe(true)
+    expect(
+      isPlanSuppressed({ priorities: { hq: false, missions: { antiship: 0 } } }, 'player', {
+        kind: 'antiship',
+        targetType: 'surface-combatant'
+      })
+    ).toBe(true)
+  })
   test('HQ, no priorities set, or the enemy side leave the planner alone', () => {
     const plan = { kind: 'oca', targetType: 'Airbase' }
     expect(priorityScore({ priorities: { ...set.priorities, hq: true } }, 'player', plan)).toBe(0)

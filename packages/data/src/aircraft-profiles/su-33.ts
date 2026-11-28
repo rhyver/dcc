@@ -164,7 +164,7 @@ export const su33Profile: AircraftProfile = {
     { num: 12, label: 'R tip' }
   ],
   loadouts: [
-    stations('a2a-r27er', '6x R-27ER, 2x R-27R, 2x R-73, ECM', ['CAP', 'Escort', 'Intercept'], {
+    stations('a2a-r27er', 'Air patrol - Extended-range missiles', ['CAP', 'Escort', 'Intercept'], {
       1: ECM_LEFT,
       2: R73,
       3: R27R,
@@ -178,7 +178,7 @@ export const su33Profile: AircraftProfile = {
       11: R73,
       12: ECM_RIGHT
     }),
-    stations('a2a-sweep', '4x R-27ER, 2x R-27ET, 4x R-73', ['Fighter Sweep'], {
+    stations('a2a-sweep', 'Fighter sweep', ['Fighter Sweep'], {
       1: R73,
       2: R73,
       3: R27ET,
@@ -190,7 +190,7 @@ export const su33Profile: AircraftProfile = {
       11: R73,
       12: R73
     }),
-    stations('cas-s8', '4x S-8KOM pods, 4x FAB-250, 2x R-73, ECM', ['CAS'], {
+    stations('cas-s8', 'Close support - Rockets', ['CAS'], {
       1: ECM_LEFT,
       2: R73,
       3: S8KOM,
@@ -204,26 +204,21 @@ export const su33Profile: AircraftProfile = {
       11: R73,
       12: ECM_RIGHT
     }),
-    stations(
-      'attack-fab500',
-      '6x FAB-500, 2x R-27R, 2x R-73, ECM',
-      ['Pinpoint Strike', 'Ground Attack'],
-      {
-        1: ECM_LEFT,
-        2: R73,
-        3: R27R,
-        4: FAB500,
-        5: FAB500,
-        6: FAB500,
-        7: FAB500,
-        8: FAB500,
-        9: FAB500,
-        10: R27R,
-        11: R73,
-        12: ECM_RIGHT
-      }
-    ),
-    stations('runway-betab', '6x BetAB-500, 2x R-27R, 2x R-73, ECM', ['Runway Attack'], {
+    stations('attack-fab500', 'Heavy bomb attack', ['Pinpoint Strike', 'Ground Attack'], {
+      1: ECM_LEFT,
+      2: R73,
+      3: R27R,
+      4: FAB500,
+      5: FAB500,
+      6: FAB500,
+      7: FAB500,
+      8: FAB500,
+      9: FAB500,
+      10: R27R,
+      11: R73,
+      12: ECM_RIGHT
+    }),
+    stations('runway-betab', 'Runway strike - Penetrator bombs', ['Runway Attack'], {
       1: ECM_LEFT,
       2: R73,
       3: R27R,

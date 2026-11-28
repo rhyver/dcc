@@ -197,7 +197,7 @@ export const f16cProfile: AircraftProfile = {
     { num: 12, label: 'Smoke' }
   ],
   loadouts: [
-    stations('a2a-120c', '4x AIM-120C, 2x AIM-9X, 3 tanks, TGP', ['CAP', 'Escort', 'Intercept'], {
+    stations('a2a-120c', 'Air patrol - AMRAAM-C', ['CAP', 'Escort', 'Intercept'], {
       1: AIM9X,
       2: AIM120C,
       3: AIM120C,
@@ -209,7 +209,7 @@ export const f16cProfile: AircraftProfile = {
       9: AIM9X,
       11: TGP
     }),
-    stations('a2a-120b', '4x AIM-120B, 2x AIM-9M, 3 tanks', ['CAP', 'Escort'], {
+    stations('a2a-120b', 'Air patrol - AMRAAM-B', ['CAP', 'Escort'], {
       1: AIM9M,
       2: AIM120B,
       3: AIM120B,
@@ -220,7 +220,7 @@ export const f16cProfile: AircraftProfile = {
       8: AIM120B,
       9: AIM9M
     }),
-    stations('a2a-sweep', '2x AIM-120C, 4x AIM-9X, 2 tanks, ECM, TGP', ['Fighter Sweep'], {
+    stations('a2a-sweep', 'Fighter sweep', ['Fighter Sweep'], {
       1: AIM9X,
       2: AIM9X,
       3: AIM120C,
@@ -232,25 +232,20 @@ export const f16cProfile: AircraftProfile = {
       9: AIM9X,
       11: TGP
     }),
-    stations(
-      'sead-harm',
-      '2x AGM-88C, 2x AIM-120C, 2x AIM-9X, 2 tanks, ECM, HTS, TGP',
-      ['SEAD', 'DEAD'],
-      {
-        1: AIM9X,
-        2: AIM120C,
-        3: AGM88C,
-        4: TANK_WING,
-        5: ECM,
-        6: TANK_WING,
-        7: AGM88C,
-        8: AIM120C,
-        9: AIM9X,
-        10: HTS,
-        11: TGP
-      }
-    ),
-    stations('cas-mav', '2x AGM-65D, 2x GBU-12, 2x AIM-120C, 2x AIM-9X, ECM, TGP', ['CAS'], {
+    stations('sead-harm', 'SAM suppression - HARM', ['SEAD', 'DEAD'], {
+      1: AIM9X,
+      2: AIM120C,
+      3: AGM88C,
+      4: TANK_WING,
+      5: ECM,
+      6: TANK_WING,
+      7: AGM88C,
+      8: AIM120C,
+      9: AIM9X,
+      10: HTS,
+      11: TGP
+    }),
+    stations('cas-mav', 'Precision close support', ['CAS'], {
       1: AIM9X,
       2: AIM120C,
       3: AGM65D,
@@ -262,57 +257,42 @@ export const f16cProfile: AircraftProfile = {
       9: AIM9X,
       11: TGP
     }),
-    stations(
-      'cas-mk82',
-      '6x Mk-82, 2x AIM-120C, 2x AIM-9X, 2 tanks, ECM, TGP',
-      ['CAS', 'Ground Attack'],
-      {
-        1: AIM9X,
-        2: AIM120C,
-        3: MK82_TER,
-        4: TANK_WING,
-        5: ECM,
-        6: TANK_WING,
-        7: MK82_TER,
-        8: AIM120C,
-        9: AIM9X,
-        11: TGP
-      }
-    ),
-    stations(
-      'strike-gbu',
-      '2x GBU-10, 2x AIM-120C, 2x AIM-9X, 2 tanks, ECM, TGP',
-      ['Pinpoint Strike'],
-      {
-        1: AIM9X,
-        2: AIM120C,
-        3: GBU10,
-        4: TANK_WING,
-        5: ECM,
-        6: TANK_WING,
-        7: GBU10,
-        8: AIM120C,
-        9: AIM9X,
-        11: TGP
-      }
-    ),
-    stations(
-      'runway-gbu31',
-      '2x GBU-31, 2x AIM-120C, 2x AIM-9X, 2 tanks, ECM, TGP',
-      ['Runway Attack'],
-      {
-        1: AIM9X,
-        2: AIM120C,
-        3: GBU31,
-        4: TANK_WING,
-        5: ECM,
-        6: TANK_WING,
-        7: GBU31,
-        8: AIM120C,
-        9: AIM9X,
-        11: TGP
-      }
-    )
+    stations('cas-mk82', 'Close support - Bombs', ['CAS', 'Ground Attack'], {
+      1: AIM9X,
+      2: AIM120C,
+      3: MK82_TER,
+      4: TANK_WING,
+      5: ECM,
+      6: TANK_WING,
+      7: MK82_TER,
+      8: AIM120C,
+      9: AIM9X,
+      11: TGP
+    }),
+    stations('strike-gbu', 'Laser-guided strike', ['Pinpoint Strike'], {
+      1: AIM9X,
+      2: AIM120C,
+      3: GBU10,
+      4: TANK_WING,
+      5: ECM,
+      6: TANK_WING,
+      7: GBU10,
+      8: AIM120C,
+      9: AIM9X,
+      11: TGP
+    }),
+    stations('runway-gbu31', 'Runway strike - JDAM', ['Runway Attack'], {
+      1: AIM9X,
+      2: AIM120C,
+      3: GBU31,
+      4: TANK_WING,
+      5: ECM,
+      6: TANK_WING,
+      7: GBU31,
+      8: AIM120C,
+      9: AIM9X,
+      11: TGP
+    })
   ],
   // Failures that degrade the aircraft without grounding it. Total RWR, countermeasures, oxygen
   // and UHF transceiver failures are left out: the radio, chaff and a remaining RWR sensor stay

@@ -6,8 +6,15 @@ import { resolvePathsForSave } from '@/lib/path-warnings'
 import { Button } from '@/components/ui/button'
 import { PathSettingsFields } from '@/components/path-settings-fields'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { cn } from '@/lib/utils'
+import { applyTheme, appThemes, defaultAppTheme, type AppTheme } from '@/lib/theme'
 
 type AiProvider = 'openai' | 'anthropic' | 'openrouter'
+
+const themeSwatches: Record<AppTheme, string[]> = {
+  synthwave: ['#0b0014', '#ff00aa', '#9900ff', '#00ddff', '#47336a'],
+  tactical: ['#0f0e0d', '#d9443a', '#9c6a33', '#e8b730', '#b3b5b7']
+}
 
 export function Settings() {
   const navigate = useNavigate()
@@ -20,6 +27,8 @@ export function Settings() {
   const [aiApiKey, setAiApiKey] = useState<string>('')
   const [aiModel, setAiModel] = useState<string>('')
   const [enableAutoUpdate, setEnableAutoUpdate] = useState<boolean>(true)
+  const [theme, setTheme] = useState<AppTheme>(defaultAppTheme)
+  const [savedTheme, setSavedTheme] = useState<AppTheme>(defaultAppTheme)
   const [appVersion, setAppVersion] = useState<string>('')
   const [dcsInstallPathError, setDcsInstallPathError] = useState<string | null>(null)
   const [hasActiveCampaign, setHasActiveCampaign] = useState(false)
@@ -42,6 +51,8 @@ export function Settings() {
       setAiApiKey(settings.aiApiKey ?? '')
       setAiModel(settings.aiModel ?? '')
       setEnableAutoUpdate(!(settings.disableAutoUpdate ?? false))
+      setTheme(settings.theme ?? defaultAppTheme)
+      setSavedTheme(settings.theme ?? defaultAppTheme)
       setLoading(false)
     })
     coreClient.campaign.getActiveCampaign().then((campaign) => {
@@ -76,8 +87,10 @@ export function Settings() {
         aiProvider,
         aiApiKey: aiApiKey.trim() || undefined,
         aiModel: aiModel.trim() || undefined,
-        disableAutoUpdate: !enableAutoUpdate
+        disableAutoUpdate: !enableAutoUpdate,
+        theme
       })
+      setSavedTheme(theme)
       navigate(hasActiveCampaign ? '/' : '/new')
     } catch (error) {
       const message =
@@ -115,7 +128,11 @@ export function Settings() {
               <h2 className="retro-font text-3xl text-synthwave-cyan">SETTINGS</h2>
               <Button
                 variant="ghost"
-                onClick={() => navigate(hasActiveCampaign ? '/' : '/new')}
+                onClick={() => {
+                  // Leaving without saving drops the theme preview.
+                  applyTheme(savedTheme)
+                  navigate(hasActiveCampaign ? '/' : '/new')
+                }}
                 className="text-synthwave-pink hover:text-white"
               >
                 <ArrowLeft className="mr-2 h-4 w-4" />
@@ -194,13 +211,59 @@ export function Settings() {
               */}
 
                   <div className="space-y-2">
+                    <label className="text-sm font-medium text-gray-300">Theme</label>
+                    <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Theme">
+                      {appThemes.map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={theme === option.id}
+                          onClick={() => {
+                            setTheme(option.id)
+                            applyTheme(option.id)
+                          }}
+                          className={cn(
+                            'rounded border bg-gray-900 p-3 text-left transition-colors',
+                            theme === option.id
+                              ? 'border-highlight-400 ring-1 ring-highlight-400/50'
+                              : 'border-gray-700 hover:border-gray-500'
+                          )}
+                        >
+                          <span className="flex items-center gap-2">
+                            <span className="flex overflow-hidden rounded-sm">
+                              {themeSwatches[option.id].map((color) => (
+                                <span
+                                  key={color}
+                                  className="h-4 w-3"
+                                  style={{ backgroundColor: color }}
+                                />
+                              ))}
+                            </span>
+                            <span className="text-sm font-medium text-gray-200">
+                              {option.label}
+                            </span>
+                          </span>
+                          <span className="mt-1.5 block text-xs text-gray-500">
+                            {option.description}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      Colours of the interface and the map. Shown right away; saved with these
+                      settings.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
                     <label className="text-sm font-medium text-gray-300">DCS Persistence</label>
                     <label className="flex items-center gap-3 rounded border border-gray-700 bg-gray-900 p-3">
                       <input
                         type="checkbox"
                         checked={enableDcsPersistence}
                         onChange={(event) => setEnableDcsPersistence(event.target.checked)}
-                        className="h-4 w-4 accent-cyan-400"
+                        className="h-4 w-4 accent-highlight-400"
                       />
                       <span className="text-sm text-gray-200">
                         Enable MissionScripting persistence patch while app is running
@@ -220,7 +283,7 @@ export function Settings() {
                         type="checkbox"
                         checked={enableAutoUpdate}
                         onChange={(event) => setEnableAutoUpdate(event.target.checked)}
-                        className="h-4 w-4 accent-cyan-400"
+                        className="h-4 w-4 accent-highlight-400"
                       />
                       <span className="text-sm text-gray-200">Enable automatic update checks</span>
                     </label>

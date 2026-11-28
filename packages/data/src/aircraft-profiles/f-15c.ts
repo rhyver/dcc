@@ -87,7 +87,7 @@ export const f15cProfile: AircraftProfile = {
     { num: 11, label: 'R wing outer' }
   ],
   loadouts: [
-    stations('a2a-120c', '6x AIM-120C, 2x AIM-9M, 3 tanks', ['CAP', 'Escort', 'Intercept'], {
+    stations('a2a-120c', 'Air patrol - AMRAAM-C', ['CAP', 'Escort', 'Intercept'], {
       1: AIM9M,
       2: TANK,
       3: AIM120C,
@@ -100,7 +100,7 @@ export const f15cProfile: AircraftProfile = {
       10: TANK,
       11: AIM9M
     }),
-    stations('a2a-120b', '4x AIM-120B, 2x AIM-7M, 2x AIM-9M, 3 tanks', ['CAP', 'Escort'], {
+    stations('a2a-120b', 'Air patrol - AMRAAM-B', ['CAP', 'Escort'], {
       1: AIM9M,
       2: TANK,
       3: AIM120B,
@@ -113,7 +113,7 @@ export const f15cProfile: AircraftProfile = {
       10: TANK,
       11: AIM9M
     }),
-    stations('a2a-sweep', '4x AIM-120C, 4x AIM-9M, tank', ['Fighter Sweep', 'Intercept'], {
+    stations('a2a-sweep', 'Fighter sweep', ['Fighter Sweep', 'Intercept'], {
       1: AIM9M,
       3: AIM9M,
       4: AIM120C,

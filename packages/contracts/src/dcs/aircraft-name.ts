@@ -40,7 +40,6 @@ export const aircraftName = z.enum([
   'MiG-29 Fulcrum',
   // "MiG-29G",
   'MiG-29S',
-  'MiG-29 Fulcrum',
   'Tu-142',
   'C-130',
   'C-130J-30',

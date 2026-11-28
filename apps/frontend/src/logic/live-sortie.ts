@@ -136,7 +136,19 @@ export function applyLiveSortie(campaign: Campaign, missionState: MissionState):
     new Date(remembered.activeSortieStartedAt ?? remembered.time),
     missionState.time
   )
-  if (!missionDate || missionDate.getTime() < new Date(remembered.time).getTime()) return remembered
+  if (!missionDate) return remembered
+  if (missionDate.getTime() < new Date(remembered.time).getTime()) {
+    // The campaign clock ran on while DCS loaded. Hold it until the mission catches up instead of
+    // simulating the same flights twice.
+    if (remembered.timeMultiplier === 0 && !positionsNeedOverlay(remembered, missionState)) {
+      return remembered
+    }
+    return produce(remembered, (draft) => {
+      draft.timeTarget = undefined
+      draft.timeMultiplier = 0
+      overlayPositions(draft, missionState)
+    })
+  }
 
   const behindMs = missionDate.getTime() - new Date(remembered.time).getTime()
   const clockNeedsWork = behindMs >= STEP_MS || remembered.timeMultiplier !== 0

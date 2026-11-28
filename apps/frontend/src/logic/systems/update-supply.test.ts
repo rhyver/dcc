@@ -3,7 +3,8 @@ import { schemas } from '@dcc/contracts'
 import { theatres } from '@dcc/data'
 import type * as z from 'zod'
 
-import { updateSupply } from './update-supply'
+import { convoySpeed } from './supply-convoys'
+import { migrateLegacySupplyMode, updateSupply } from './update-supply'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type CoalitionData = Campaign['coalitions']['player']
@@ -208,5 +209,121 @@ describe('virtual logistics network', () => {
       smashedDepot.coalitions.player.supplyNodes?.['Enguri Dam']?.logistics?.interdiction
     ).toBeGreaterThanOrEqual(0.6)
     expect(smashedCurrent).toBeLessThan(clearCurrent)
+  })
+})
+
+describe('convoys across water', () => {
+  function createIslandCampaign(scenarioId: string, airdromeNames: string[], townId: string) {
+    const campaign = createCampaign()
+    campaign.scenarioId = scenarioId
+    campaign.coalitions.player = {
+      ...campaign.coalitions.player,
+      airdromeNames,
+      objectiveIds: [townId],
+      supplyNodes: {
+        ...Object.fromEntries(
+          airdromeNames.map((name) => [name, createSupply(10_000, 10_000, true)])
+        ),
+        [townId]: createSupply(100, 1_000)
+      }
+    }
+    return campaign
+  }
+
+  test('a town across water from its depot is supplied by helicopter', () => {
+    const campaign = createIslandCampaign('falklands-1982', ['Stanley Airport'], 'Fox Bay')
+
+    updateSupply(campaign, 'player')
+
+    expect(campaign.coalitions.player.supplyConvoys).toMatchObject([
+      { kind: 'air', from: 'Stanley Airport', to: 'Fox Bay' }
+    ])
+  })
+
+  test('a town on the same land as its depot is supplied by road', () => {
+    const campaign = createIslandCampaign('falklands-1982', ['Stanley Airport'], 'Goose Green')
+
+    updateSupply(campaign, 'player')
+
+    expect(campaign.coalitions.player.supplyConvoys).toMatchObject([
+      { kind: 'road', from: 'Stanley Airport', to: 'Goose Green' }
+    ])
+  })
+
+  test('a crossing beyond helicopter range is flown by a transport aircraft', () => {
+    const campaign = createIslandCampaign('falklands-1982', ['Rio Grande'], 'Fox Bay')
+
+    updateSupply(campaign, 'player')
+
+    const [airlift] = campaign.coalitions.player.supplyConvoys ?? []
+    expect(airlift).toMatchObject({ kind: 'airlift', from: 'Rio Grande', to: 'Fox Bay' })
+    expect(convoySpeed(airlift!)).toBe(150)
+  })
+
+  test('before helicopters, cargo crosses water without a convoy', () => {
+    const campaign = createIslandCampaign('falklands-1982', ['Stanley Airport'], 'Fox Bay')
+    campaign.era = 'Korea'
+
+    updateSupply(campaign, 'player', 3_600_000)
+
+    expect(campaign.coalitions.player.supplyConvoys ?? []).toEqual([])
+    expect(campaign.coalitions.player.supplyNodes!['Fox Bay']!.current).toBeGreaterThan(100)
+  })
+
+  test('a depot on the same shore wins over a closer island depot', () => {
+    const campaign = createIslandCampaign(
+      'eagle-down',
+      ['Qeshm Island', 'Havadarya'],
+      'Bandar Khamir'
+    )
+
+    updateSupply(campaign, 'player')
+
+    expect(campaign.coalitions.player.supplyConvoys).toMatchObject([
+      { kind: 'road', from: 'Havadarya', to: 'Bandar Khamir' }
+    ])
+  })
+})
+
+describe('migrateLegacySupplyMode', () => {
+  test('keeps per-hour production for a save with sustained airdrome output', () => {
+    const campaign = createCampaign()
+    campaign.campaignParams = {}
+    campaign.coalitions.player.supplyNodes!.Kobuleti!.productionRate = 700
+
+    migrateLegacySupplyMode(campaign)
+
+    expect(campaign.campaignParams.supplyMode).toBe('convoy')
+  })
+
+  test('moves a save at the virtual airdrome rate to convoys and per-hour production', () => {
+    const campaign = createCampaign()
+    campaign.campaignParams = {}
+
+    migrateLegacySupplyMode(campaign)
+
+    expect(campaign.campaignParams.supplyMode).toBe('convoy')
+    expect(campaign.coalitions.player.supplyNodes!.Kobuleti!.productionRate).toBe(700)
+  })
+
+  test('leaves a save that chose continuous supply alone', () => {
+    const campaign = createCampaign()
+    campaign.coalitions.player.supplyNodes!.Kobuleti!.productionRate = 20
+    campaign.campaignParams = { supplyMode: 'virtual' }
+
+    migrateLegacySupplyMode(campaign)
+
+    expect(campaign.campaignParams.supplyMode).toBe('virtual')
+    expect(campaign.coalitions.player.supplyNodes!.Kobuleti!.productionRate).toBe(20)
+  })
+
+  test('leaves a chosen supply mode alone', () => {
+    const campaign = createCampaign()
+    campaign.coalitions.player.supplyNodes!.Kobuleti!.productionRate = 20
+    campaign.campaignParams = { supplyMode: 'convoy' }
+
+    migrateLegacySupplyMode(campaign)
+
+    expect(campaign.campaignParams.supplyMode).toBe('convoy')
   })
 })

@@ -19,8 +19,14 @@ const MAX_CONVOYS_PER_ROUTE = 2
 /** Average road speed including halts, in m/s (25 km/h). */
 export const ROAD_CONVOY_SPEED_MS = 25_000 / 3_600
 export const AIR_CONVOY_SPEED_MS = 55
+/** Transport aircraft (C-130, An-26) cruise. */
+export const AIRLIFT_SPEED_MS = 150
 /** A helicopter lift carries this share of a full road convoy. */
 const AIR_CARGO_SHARE = 0.4
+/** A transport aircraft carries as much as a full road convoy. */
+const AIRLIFT_CARGO_SHARE = 1
+/** Water crossings longer than this are flown by transport aircraft instead of helicopters. */
+export const HELICOPTER_LIFT_RANGE_METERS = 200_000
 /** Routes disrupted at least this much go by air when the period has helicopters. */
 const AIR_DISRUPTION_THRESHOLD = 0.6
 const ROAD_CONVOY_VEHICLES = 3
@@ -31,9 +37,16 @@ const ARRIVAL_METERS = 50
 const HUB_CLEARANCE_METERS = 3_000
 const HOUR_MS = 3_600_000
 
-/** Helicopters only exist from the Vietnam stage on. */
+/**
+ * Helicopters only exist from the Vietnam stage on. Supply transport aircraft start there too:
+ * the eastern equipment sets have none earlier.
+ */
 export function hasSupplyHelicopters(era: Campaign['era'] | undefined) {
   return era !== 'WW2' && era !== 'Korea'
+}
+
+export function isAirborneConvoy(convoy: Pick<SupplyConvoy, 'kind'>) {
+  return convoy.kind !== 'road'
 }
 
 export function convoyCargoTotal(cargo: ConvoyCargo) {
@@ -161,6 +174,11 @@ export function dispatchConvoy(params: {
   route: LogisticsRoute
   source: { id: string; supply: Supply; position: Position }
   destination: { id: string; supply: Supply; position: Position }
+  /**
+   * Water between source and destination: trucks cannot make it. Helicopters fly short crossings,
+   * transport aircraft drop the cargo over the destination on long ones.
+   */
+  overWater?: boolean
 }) {
   const { draft, coalition, route, source, destination } = params
   if (route.nextDispatchAt && draft.time < route.nextDispatchAt) return null
@@ -170,10 +188,21 @@ export function dispatchConvoy(params: {
   }
   route.nextDispatchAt = new Date(draft.time.getTime() + CONVOY_DISPATCH_INTERVAL_HOURS * HOUR_MS)
 
-  const byAir = route.disruption >= AIR_DISRUPTION_THRESHOLD && hasSupplyHelicopters(draft.era)
-  const load = byAir
-    ? route.capacity * CONVOY_DISPATCH_INTERVAL_HOURS * AIR_CARGO_SHARE
-    : route.capacity * (1 - route.disruption) * CONVOY_DISPATCH_INTERVAL_HOURS
+  const kind: SupplyConvoy['kind'] =
+    params.overWater === true
+      ? calculateDistance(source.position, destination.position) > HELICOPTER_LIFT_RANGE_METERS
+        ? 'airlift'
+        : 'air'
+      : route.disruption >= AIR_DISRUPTION_THRESHOLD && hasSupplyHelicopters(draft.era)
+        ? 'air'
+        : 'road'
+  const byAir = kind !== 'road'
+  const load =
+    kind === 'airlift'
+      ? route.capacity * CONVOY_DISPATCH_INTERVAL_HOURS * AIRLIFT_CARGO_SHARE
+      : kind === 'air'
+        ? route.capacity * CONVOY_DISPATCH_INTERVAL_HOURS * AIR_CARGO_SHARE
+        : route.capacity * (1 - route.disruption) * CONVOY_DISPATCH_INTERVAL_HOURS
   const room =
     destination.supply.max -
     destination.supply.current -
@@ -199,7 +228,7 @@ export function dispatchConvoy(params: {
     : buildRoadPath(params.theatre, owned, source.position, destination.position, destination.id)
   const convoy: SupplyConvoy = {
     id: crypto.randomUUID(),
-    kind: byAir ? 'air' : 'road',
+    kind,
     routeId: route.id,
     from: source.id,
     to: destination.id,
@@ -213,7 +242,7 @@ export function dispatchConvoy(params: {
   if (byAir) {
     // Lifts leaving the same hub together would start on the same spot in the air.
     const airborneFromHub = convoys.filter(
-      (other) => other.kind === 'air' && other.from === source.id
+      (other) => isAirborneConvoy(other) && other.from === source.id
     ).length
     advanceConvoy(convoy, 1_500 * (airborneFromHub + 1))
   } else {
@@ -253,6 +282,7 @@ export function advanceConvoy(convoy: SupplyConvoy, meters: number) {
 }
 
 export function convoySpeed(convoy: Pick<SupplyConvoy, 'kind'>) {
+  if (convoy.kind === 'airlift') return AIRLIFT_SPEED_MS
   return convoy.kind === 'air' ? AIR_CONVOY_SPEED_MS : ROAD_CONVOY_SPEED_MS
 }
 

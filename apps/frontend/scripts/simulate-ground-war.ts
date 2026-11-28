@@ -8,13 +8,14 @@ import { getScenarioCampaignDefaults } from '@/routes/shell/start-campaign-optio
  *
  * Usage (from apps/frontend):
  *   bun scripts/simulate-ground-war.ts [--scenario fulda-gap] [--runs 5] [--hours 96]
- *     [--multiplier 300] [--seed 1] [--timeline] [--events]
+ *     [--multiplier 300] [--supply convoy|virtual] [--seed 1] [--timeline] [--events]
  */
 import { schemas } from '@dcc/contracts'
 import { factions, scenarios, templates, theatres } from '@dcc/data'
 import type * as z from 'zod'
 
 import { assignGroundGroups } from '../../core/src/main/api/campaign/assign-ground-groups'
+import { assignObjectivesToCoalitions } from '../../core/src/main/api/campaign/assign-objectives-to-coalitions'
 import { assignStructures } from '@/logic/campaign/assign-structures'
 import { updateCampaignGoal } from '@/logic/systems/campaign-goal'
 import { spawnGroundGroups } from '@/logic/systems/spawn/ground-groups'
@@ -43,6 +44,8 @@ function parseArgs() {
     runs: Number(value('runs', '5')),
     hours: Number(value('hours', '96')),
     multiplier: Number(value('multiplier', '300')),
+    supplyMode:
+      value('supply', 'convoy') === 'virtual' ? ('virtual' as const) : ('convoy' as const),
     fastSteps: Number(value('fast-steps', '4')),
     seed: Number(value('seed', '1')),
     timeline: args.includes('--timeline'),
@@ -83,13 +86,35 @@ function objectiveInfos(theatre: Theatre, objectiveIds: string[]) {
   })
 }
 
-function buildCampaign(scenario: Scenario, theatre: Theatre, multiplier: number): Campaign {
+function buildCampaign(
+  scenario: Scenario,
+  theatre: Theatre,
+  multiplier: number,
+  supplyMode: 'virtual' | 'convoy'
+): Campaign {
   const defaults = getScenarioCampaignDefaults(scenario)
   const playerTemplate = getTemplate(defaults.playerFactionId)
   const opponentTemplate = getTemplate(defaults.opponentFactionId)
+  // Mirrors create-campaign: every objective goes to the nearest side; carrier stations and
+  // deferred objectives stay out.
+  const excluded = new Set([
+    ...COALITIONS.flatMap((coalition) => scenario.start[coalition].carrierObjectiveId ?? []),
+    ...(scenario.deferredObjectiveIds ?? [])
+  ])
+  const startWithout = (coalition: Coalition) => ({
+    ...scenario.start[coalition],
+    objectiveIds: scenario.start[coalition].objectiveIds.filter((id) => !excluded.has(id))
+  })
+  const assigned = assignObjectivesToCoalitions({
+    objectives: theatre.objectives.filter((objective) => !excluded.has(objective.name)),
+    start: { player: startWithout('player'), opponent: startWithout('opponent') },
+    onMissingObjective: ({ objectiveId }) => {
+      throw new Error(`Objective ${objectiveId} missing from ${theatre.name}`)
+    }
+  })
   const infos = {
-    player: objectiveInfos(theatre, scenario.start.player.objectiveIds),
-    opponent: objectiveInfos(theatre, scenario.start.opponent.objectiveIds)
+    player: objectiveInfos(theatre, assigned.player),
+    opponent: objectiveInfos(theatre, assigned.opponent)
   }
 
   const buildCoalition = (coalition: Coalition) => {
@@ -127,7 +152,7 @@ function buildCampaign(scenario: Scenario, theatre: Theatre, multiplier: number)
     }))
 
     return {
-      objectiveIds: [...start.objectiveIds],
+      objectiveIds: [...assigned[coalition]],
       airdromeNames: [...start.airdromeNames],
       structures,
       groundGroups,
@@ -143,7 +168,7 @@ function buildCampaign(scenario: Scenario, theatre: Theatre, multiplier: number)
     scenarioId: scenario.id,
     time: new Date(scenario.date),
     timeMultiplier: multiplier,
-    campaignParams: { supplyMode: scenario.id === 'fulda-gap' ? 'convoy' : 'virtual' },
+    campaignParams: { supplyMode },
     status: 'active',
     goal: scenario.goal,
     logs: [],
@@ -200,7 +225,7 @@ function simulate(
   theatre: Theatre,
   options: ReturnType<typeof parseArgs>
 ): RunResult {
-  const campaign = buildCampaign(scenario, theatre, options.multiplier)
+  const campaign = buildCampaign(scenario, theatre, options.multiplier, options.supplyMode)
   const startMs = campaign.time.getTime()
   const hoursSinceStart = (time: Date | string) => (new Date(time).getTime() - startMs) / 3.6e6
   const logicTicks = Math.ceil((options.hours * 3600) / options.multiplier)
@@ -341,7 +366,7 @@ function main() {
   console.log = log
 
   console.log(
-    `${scenario.name}: ${options.runs} runs x ${options.hours}h at ${options.multiplier}x (seeds ${options.seed}-${options.seed + options.runs - 1})`
+    `${scenario.name}: ${options.runs} runs x ${options.hours}h at ${options.multiplier}x, ${options.supplyMode} supply (seeds ${options.seed}-${options.seed + options.runs - 1})`
   )
   console.log(
     `player goal: ${scenario.goal?.objectiveIds.join(', ') ?? '-'} | opponent goal: ${scenario.opponentGoal?.objectiveIds.join(', ') ?? '-'}\n`

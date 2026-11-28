@@ -107,40 +107,30 @@ export const mh6jProfile: AircraftProfile = {
     { num: 12, label: 'R-OB' }
   ],
   loadouts: [
-    stations('csar-doorgunners', '2x Doorgunners, Aux Fuel, Green Smoke', ['CSAR', 'Transport'], {
+    stations('csar-doorgunners', 'Combat rescue', ['CSAR', 'Transport'], {
       3: AUX_FUEL,
       7: SMOKE_GREEN,
       10: DOORGUNNER,
       11: DOORGUNNER
     }),
-    stations(
-      'air-assault-planks',
-      'Troop Planks, 4x Smoke Grenades',
-      ['Air Assault', 'Transport'],
-      {
-        5: SMOKE_YELLOW,
-        6: SMOKE_RED,
-        7: SMOKE_GREEN,
-        8: SMOKE_BLUE
-      }
-    ),
-    stations('transport-long-range', 'Aux Fuel, Cabin Doors', ['Transport'], {
+    stations('air-assault-planks', 'Air assault', ['Air Assault', 'Transport'], {
+      5: SMOKE_YELLOW,
+      6: SMOKE_RED,
+      7: SMOKE_GREEN,
+      8: SMOKE_BLUE
+    }),
+    stations('transport-long-range', 'Long-range transport', ['Transport'], {
       1: DOORS,
       2: DOORS,
       3: AUX_FUEL
     }),
-    stations(
-      'heavy-escort-doorgunners',
-      '4x Doorgunners, Aux Fuel',
-      ['CSAR', 'Air Assault', 'CAS'],
-      {
-        3: AUX_FUEL,
-        9: DOORGUNNER,
-        10: DOORGUNNER,
-        11: DOORGUNNER,
-        12: DOORGUNNER
-      }
-    )
+    stations('heavy-escort-doorgunners', 'Heavy rescue escort', ['CSAR', 'Air Assault', 'CAS'], {
+      3: AUX_FUEL,
+      9: DOORGUNNER,
+      10: DOORGUNNER,
+      11: DOORGUNNER,
+      12: DOORGUNNER
+    })
   ],
   minorFailures: []
 }

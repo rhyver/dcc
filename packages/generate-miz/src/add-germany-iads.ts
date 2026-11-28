@@ -4,6 +4,7 @@ import {
   germanyIadsControllingCoalition,
   germanyIadsOwnersFromObjectives,
   germanyIadsSamGroupName,
+  germanyIadsSiteFieldedBy,
   type GermanyIadsSite,
   getGermanyIadsSites,
   isGermanyIadsTheatre,
@@ -11,20 +12,26 @@ import {
 } from '@dcc/data'
 import * as z from 'zod'
 
-import { gciPictureAnchors } from './add-gci'
 import { resolveAiSkill } from './ai-skill'
+import { gciPictureAnchors } from './gci-anchors'
 import type { MissionCullingPlan } from './mission-culling'
 
 type Mission = z.infer<typeof schemas.dcs.mission>
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type Theatre = z.infer<typeof schemas.theatre>
 
+export type GermanyIadsMissionSites = {
+  commandCenters: string[]
+  opponentEwrUnitNames: string[]
+  opponentSamGroups: number
+}
+
 export function addGermanyIads(
   mission: Mission,
   campaign: Campaign,
   theatre: Theatre,
   cullingPlan?: MissionCullingPlan
-): { commandCenters: string[] } | null {
+): GermanyIadsMissionSites | null {
   if (!isGermanyIadsTheatre(theatre.name)) return null
 
   // SAM batteries carry their range: long-range ones use the SAM band, everything else
@@ -49,31 +56,39 @@ export function addGermanyIads(
     campaign.coalitions.player.objectiveIds,
     campaign.coalitions.opponent.objectiveIds
   )
-  const commandCenters: string[] = []
+  const exported: GermanyIadsMissionSites = {
+    commandCenters: [],
+    opponentEwrUnitNames: [],
+    opponentSamGroups: 0
+  }
 
   for (const authored of sites) {
     const site = livingGermanyIadsSite(authored, campaign.germanyIadsDeadUnits)
     if (!site) continue
     const coalition = germanyIadsControllingCoalition(site, owners)
+    if (!germanyIadsSiteFieldedBy(site, coalition)) continue
     const controlled = coalition === site.coalition ? site : { ...site, coalition }
     const country = countryFor(mission, controlled.coalition)
     if (!country) continue
     if (controlled.kind === 'hq' || controlled.kind === 'airbase') {
       addStaticSite(mission, country, controlled)
       if (controlled.kind === 'hq' && controlled.coalition === 'opponent') {
-        commandCenters.push(...controlled.units.map((unit) => unit.name))
+        exported.commandCenters.push(...controlled.units.map((unit) => unit.name))
       }
       continue
     }
-    addVehicleSite(
+    const units = addVehicleSite(
       mission,
       country,
       controlled,
       resolveAiSkill(campaign, controlled.coalition, 'High')
     )
+    if (!units || coalition !== 'opponent') continue
+    if (site.kind === 'sam') exported.opponentSamGroups += 1
+    if (site.kind === 'ewr') exported.opponentEwrUnitNames.push(...units.map((unit) => unit.name))
   }
 
-  return { commandCenters }
+  return exported
 }
 
 function countryFor(mission: Mission, coalition: GermanyIadsSite['coalition']) {
@@ -138,6 +153,7 @@ function addVehicleSite(
       ]
     }
   })
+  return units
 }
 
 function addStaticSite(

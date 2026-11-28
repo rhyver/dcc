@@ -160,7 +160,7 @@ export const mig29sProfile: AircraftProfile = {
     { num: 7, label: 'R tip' }
   ],
   loadouts: [
-    stations('a2a-r77', '4x R-77, 2x R-73, tank', ['CAP', 'Escort', 'Intercept'], {
+    stations('a2a-r77', 'Air patrol - Active-radar missiles', ['CAP', 'Escort', 'Intercept'], {
       1: R73,
       2: R77,
       3: R77,
@@ -169,7 +169,7 @@ export const mig29sProfile: AircraftProfile = {
       6: R77,
       7: R73
     }),
-    stations('a2a-r27er', '2x R-27ER, 4x R-73, tank', ['CAP', 'Intercept'], {
+    stations('a2a-r27er', 'Air patrol - Extended-range missiles', ['CAP', 'Intercept'], {
       1: R73,
       2: R73,
       3: R27ER,
@@ -178,7 +178,7 @@ export const mig29sProfile: AircraftProfile = {
       6: R73,
       7: R73
     }),
-    stations('a2a-r27et', '2x R-27ET, 2x R-77, 2x R-73, tank', ['Fighter Sweep'], {
+    stations('a2a-r27et', 'Fighter sweep - Long-range infrared', ['Fighter Sweep'], {
       1: R73,
       2: R77,
       3: R27ET,
@@ -187,7 +187,7 @@ export const mig29sProfile: AircraftProfile = {
       6: R77,
       7: R73
     }),
-    stations('cas-s8', '4x S-8KOM pods, 2x R-73, tank', ['CAS'], {
+    stations('cas-s8', 'Close support - Rockets', ['CAS'], {
       1: R73,
       2: S8KOM,
       3: S8KOM,
@@ -196,7 +196,7 @@ export const mig29sProfile: AircraftProfile = {
       6: S8KOM,
       7: R73
     }),
-    stations('strike-s24', '4x S-24B, 2x R-73, tank', ['Pinpoint Strike'], {
+    stations('strike-s24', 'Strike - Heavy rockets', ['Pinpoint Strike'], {
       1: R73,
       2: S24B,
       3: S24B,
@@ -205,7 +205,7 @@ export const mig29sProfile: AircraftProfile = {
       6: S24B,
       7: R73
     }),
-    stations('attack-fab500', '4x FAB-500, 2x R-73, tank', ['Pinpoint Strike', 'Ground Attack'], {
+    stations('attack-fab500', 'Heavy bomb attack', ['Pinpoint Strike', 'Ground Attack'], {
       1: R73,
       2: FAB500,
       3: FAB500,
@@ -214,7 +214,7 @@ export const mig29sProfile: AircraftProfile = {
       6: FAB500,
       7: R73
     }),
-    stations('runway-betab', '4x BetAB-500, 2x R-73, tank', ['Runway Attack'], {
+    stations('runway-betab', 'Runway strike - Penetrator bombs', ['Runway Attack'], {
       1: R73,
       2: BETAB500,
       3: BETAB500,

@@ -97,7 +97,7 @@ export const ah6jProfile: AircraftProfile = {
   loadouts: [
     stations(
       'cas-hydra-m134',
-      '2x M134 Minigun, 2x M260 Hydra (7)',
+      'Close support - Rockets and guns',
       ['CAS', 'Ground Attack', 'CSAR'],
       {
         9: M260_M151,
@@ -108,7 +108,7 @@ export const ah6jProfile: AircraftProfile = {
     ),
     stations(
       'cas-hellfire-hydra',
-      '2x AGM-114K, 1x M260 Hydra, 2x M134 Minigun',
+      'Close support - Missiles and rockets',
       ['CAS', 'Ground Attack', 'Pinpoint Strike', 'DEAD'],
       {
         9: AGM114K_L,
@@ -119,7 +119,7 @@ export const ah6jProfile: AircraftProfile = {
     ),
     stations(
       'attack-hellfire-heavy',
-      '4x AGM-114K Hellfire, 2x M134 Minigun',
+      'Precision attack - Hellfire',
       ['CAS', 'Ground Attack', 'Pinpoint Strike', 'DEAD'],
       {
         9: AGM114K_L,
@@ -128,7 +128,7 @@ export const ah6jProfile: AircraftProfile = {
         12: AGM114K_R
       }
     ),
-    stations('csar-hmp400-m134', '2x FN HMP400 .50 cal, 2x M134 Minigun', ['CAS', 'CSAR'], {
+    stations('csar-hmp400-m134', 'Rescue escort - Guns', ['CAS', 'CSAR'], {
       9: FN_HMP400,
       10: M134_L,
       11: M134_R,
@@ -136,7 +136,7 @@ export const ah6jProfile: AircraftProfile = {
     }),
     stations(
       'attack-m261-heavy',
-      '2x M261 Hydra (19), 2x M134 Minigun',
+      'Heavy rocket attack',
       ['CAS', 'Ground Attack', 'Pinpoint Strike'],
       {
         9: M261_M229,

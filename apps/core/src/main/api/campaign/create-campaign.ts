@@ -592,7 +592,7 @@ export const createCampaign = pub.campaign.createCampaign.handler(async ({ error
     timeMultiplier: 0,
     ...fuldaDoctrine,
     campaignParams: {
-      supplyMode: scenario.theatreName === 'Cold War Germany' ? 'convoy' : 'virtual',
+      supplyMode: 'convoy',
       fogOfWar: true,
       airframeInventory: true,
       hotStart: false,

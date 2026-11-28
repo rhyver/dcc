@@ -251,11 +251,11 @@ describe('ground battle attrition', () => {
 })
 
 describe('ground group spawning airport targets', () => {
-  test('continues targeting enemy objectives before farther vulnerable airports', () => {
+  test('takes the adjacent enemy town before an airport farther down the road', () => {
     const campaign = createCampaign()
     const source = caucasus.objectives.find((entry) => entry.name === 'Hidmagala')!
     campaign.coalitions.player.objectiveIds = ['Maharadze', 'Hidmagala']
-    campaign.coalitions.opponent.objectiveIds = ['Bataria']
+    campaign.coalitions.opponent.objectiveIds = ['Poti']
     campaign.coalitions.opponent.airdromeNames = ['Sukhumi-Babushara']
     campaign.coalitions.player.structures.push({
       id: 'depot-1',
@@ -271,14 +271,17 @@ describe('ground group spawning airport targets', () => {
 
     spawnGroundGroups(campaign, 'player')
 
-    expect(campaign.coalitions.player.groundGroups[1]?.targetObjectiveId).toBe('Bataria')
+    expect(campaign.coalitions.player.groundGroups[1]?.targetObjectiveId).toBe('Poti')
     expect(campaign.coalitions.player.groundGroups[1]?.targetAirdromeName).toBeUndefined()
   })
 
-  test('targets a vulnerable airport when it is closer than valid objectives', () => {
+  test('targets a vulnerable airport on the next hop', () => {
     const campaign = createCampaign()
-    const source = caucasus.objectives.find((entry) => entry.name === 'Ochamchira')!
+    const source = caucasus.objectives.find((entry) => entry.name === 'Estonka')!
     giveObjectiveMajority(campaign, caucasus, 'player', 'Sukhumi-Babushara')
+    if (!campaign.coalitions.player.objectiveIds.includes(source.name)) {
+      campaign.coalitions.player.objectiveIds.push(source.name)
+    }
     campaign.coalitions.opponent.objectiveIds = ['Nalchik']
     campaign.coalitions.opponent.airdromeNames = ['Sukhumi-Babushara']
     campaign.coalitions.player.structures.push({

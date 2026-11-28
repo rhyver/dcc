@@ -16,6 +16,7 @@ import * as z from 'zod'
 
 import { addFlightGroups } from './add-flight-groups'
 import { addGciStations, configureNativeGci } from './add-gci'
+import { buildBubbleCatalogue } from './bubble-catalogue'
 import { buildIadsConfig } from './iads'
 import { generateMizFromCampaign } from './index'
 import { renderKneeboardSvg } from './kneeboard'
@@ -368,6 +369,31 @@ describe('native KRU GCI networks', () => {
     ).toHaveLength(1)
   })
 
+  test('the live bubble and the GCI network never emit the same EWR', () => {
+    const campaign = createCampaign()
+    const theatre = createTheatre()
+    campaign.campaignParams = { worldMode: 'bubble' }
+    campaign.coalitions.opponent.airdromeNames = ['Test Base']
+    campaign.coalitions.opponent.countryName = 'USA'
+    campaign.coalitions.opponent.ewrGroups = [
+      { id: 'anchor', type: '1L13 EWR', objectiveId: 'Test Base', position: { x: 4000, y: 5000 } },
+      { id: 'outer', type: '55G6 EWR', objectiveId: 'Test Base', position: { x: 60000, y: 5000 } }
+    ]
+    const mission = createMission()
+    buildIadsConfig(mission, campaign, theatre)
+    addGciStations(mission, campaign, theatre)
+
+    const residentNames = (mission.coalition.red.country?.[0]?.vehicle?.group ?? []).flatMap(
+      (group) => group.units.map((unit) => unit.name)
+    )
+    const bubbleNames = buildBubbleCatalogue(campaign, theatre).flatMap((entry) =>
+      entry.units.map((unit) => unit.name)
+    )
+    expect(residentNames).toContain('IADS-EWR-Unit-anchor')
+    expect(bubbleNames).toContain('IADS-EWR-Unit-outer')
+    expect(residentNames.filter((name) => bubbleNames.includes(name))).toEqual([])
+  })
+
   test.each([
     ['1L13 EWR', 4000, false, 1],
     ['1L13 EWR', 4000, true, 1],
@@ -520,4 +546,30 @@ describe('native KRU GCI networks', () => {
       await rm(directory, { recursive: true, force: true })
     }
   })
+})
+
+describe('live bubble export', () => {
+  test.each([true, false])(
+    'reports omitted ground groups to the debrief with culling=%s',
+    async (culling) => {
+      const directory = await mkdtemp(path.join(tmpdir(), 'dcc-bubble-'))
+      try {
+        const campaign = createCampaign()
+        campaign.coalitions.player.id = 'russia-1984'
+        campaign.coalitions.player.countryName = 'Russia'
+        campaign.coalitions.opponent.id = 'usa-1977'
+        campaign.coalitions.opponent.countryName = 'USA'
+        campaign.scenarioId = 'red-bullet'
+        campaign.campaignParams = { culling, worldMode: 'bubble' }
+        const theatre = createTheatre()
+        const file = path.join(directory, 'mission.miz')
+        const exported = await generateMizFromCampaign(campaign, theatre, file)
+        if (exported.isErr()) throw exported.error
+        const missionText = new AdmZip(file).getEntry('mission')!.getData().toString('utf-8')
+        expect(missionText).toContain('cullingManifest')
+      } finally {
+        await rm(directory, { recursive: true, force: true })
+      }
+    }
+  )
 })

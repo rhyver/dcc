@@ -3,6 +3,7 @@ import { open } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { terrainProjection, transverseMercatorToLngLat } from '@dcc/data'
 import { LOtoLL } from '@kilcekru/dcs-coordinates'
 import { VectorTile } from '@mapbox/vector-tile'
 import Pbf from 'pbf'
@@ -216,9 +217,14 @@ function germanyColdWarToLngLat(x: number, z: number): LngLat {
 }
 
 export function dcsPositionToLngLat(x: number, z: number, theatreName: string): LngLat | undefined {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return undefined
   if (theatreName === 'Cold War Germany' || theatreName === 'GermanyCW') {
-    if (!Number.isFinite(x) || !Number.isFinite(z)) return undefined
     return germanyColdWarToLngLat(x, z)
+  }
+  const projection = terrainProjection(theatreName)
+  if (projection) {
+    const position = transverseMercatorToLngLat(projection, x, z)
+    return Number.isFinite(position.lng) && Number.isFinite(position.lat) ? position : undefined
   }
 
   try {

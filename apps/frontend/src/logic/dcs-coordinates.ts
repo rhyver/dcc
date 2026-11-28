@@ -1,3 +1,8 @@
+import {
+  lngLatToTransverseMercator,
+  terrainProjection,
+  transverseMercatorToLngLat
+} from '@dcc/data'
 import { LLtoLO, LOtoLL, type Types } from '@kilcekru/dcs-coordinates'
 
 export type LngLat = { lat: number; lng: number }
@@ -61,6 +66,11 @@ export function tryLngLatToDcsPosition(
   if (!Number.isFinite(lng) || !Number.isFinite(lat)) return undefined
 
   if (GERMANY_THEATRES.has(theatre)) return lngLatToGermanyColdWar(lng, lat)
+  const projection = terrainProjection(theatre)
+  if (projection) {
+    const position = lngLatToTransverseMercator(projection, lng, lat)
+    return Number.isFinite(position.x) && Number.isFinite(position.y) ? position : undefined
+  }
 
   try {
     const result = LLtoLO({ theatre: theatre as Types.Theatre, lat, lng })
@@ -79,6 +89,11 @@ export function tryDcsPositionToLngLat(theatre: string, x: number, z: number): L
   if (!Number.isFinite(x) || !Number.isFinite(z)) return undefined
 
   if (GERMANY_THEATRES.has(theatre)) return germanyColdWarToLngLat(x, z)
+  const projection = terrainProjection(theatre)
+  if (projection) {
+    const position = transverseMercatorToLngLat(projection, x, z)
+    return Number.isFinite(position.lng) && Number.isFinite(position.lat) ? position : undefined
+  }
 
   try {
     return LOtoLL({ theatre: theatre as Types.Theatre, x, z })

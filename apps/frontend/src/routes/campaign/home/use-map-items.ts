@@ -40,6 +40,12 @@ export type ObjectiveMarker = {
 /** A sighting older than this is drawn faded, with its age. */
 const STALE_CONTACT_MS = 15 * 60_000
 
+const CONVOY_LABELS: Record<z.infer<typeof schemas.ConvoyMapItem>['kind'], string> = {
+  road: 'Supply convoy',
+  air: 'Supply lift',
+  airlift: 'Supply airlift'
+}
+
 function formatAge(ms: number) {
   const minutes = Math.round(ms / 60_000)
   if (minutes < 90) return `${minutes} min`
@@ -82,6 +88,63 @@ export function useMapItems(
     (state) => state.context.germanyIadsDeadUnits
   )
   const campaign = useSelector(activeStore, (state) => state.context)
+
+  const playerObjectiveIds = playerCoalition.objectiveIds
+  const opponentObjectiveIds = opponentCoalition.objectiveIds
+  // Hundreds of authored sites: build them only when ownership or losses change, so their marker
+  // objects stay stable across ticks.
+  const germanyIadsItems = useMemo(() => {
+    const items: z.infer<typeof schemas.MapItem>[] = []
+    if (theatre == null || !isGermanyIadsTheatre(theatre.name)) return items
+    const iadsOwners = germanyIadsOwnersFromObjectives(
+      theatre.objectives,
+      playerObjectiveIds ?? [],
+      opponentObjectiveIds ?? []
+    )
+    for (const site of getGermanyIadsSites(campaignEra)) {
+      if (site.kind === 'support' || site.kind === 'airbase') continue
+      const position = tryDcsPositionToLngLat(theatre.name, site.x, site.y)
+      if (!position) continue
+      const coalition = germanyIadsControllingCoalition(site, iadsOwners)
+      if (site.kind === 'sam' || site.kind === 'aaa') {
+        if (isGermanyIadsSamDestroyed(site, germanyIadsDeadUnits)) continue
+        items.push({
+          id: site.id,
+          type: 'SAM',
+          objectiveId: site.objectiveId,
+          name: site.id,
+          coalition,
+          position,
+          range: site.range ?? 0,
+          active: true
+        })
+        continue
+      }
+      if (site.kind === 'ewr') {
+        if (!livingGermanyIadsSite(site, germanyIadsDeadUnits)) continue
+        items.push({
+          id: site.id,
+          type: 'EWR',
+          objectiveId: site.objectiveId,
+          name: site.units[0]?.type ?? site.id,
+          coalition,
+          position,
+          active: true
+        })
+        continue
+      }
+      items.push({
+        id: site.id,
+        type: 'Structure',
+        objectiveId: site.objectiveId,
+        name: site.id,
+        structureType: 'Command Center',
+        coalition,
+        position
+      })
+    }
+    return items
+  }, [theatre, campaignEra, germanyIadsDeadUnits, playerObjectiveIds, opponentObjectiveIds])
 
   return useMemo(() => {
     if (theatre == null) {
@@ -165,12 +228,6 @@ export function useMapItems(
           isGoal: options.goal,
           position: latLng
         })
-
-        if (coalition === 'player') {
-          playerObjectives.push(objective.position)
-        } else {
-          opponentObjectives.push(objective.position)
-        }
       }
     }
 
@@ -355,7 +412,7 @@ export function useMapItems(
         mapItems.push({
           id: convoy.id,
           type: 'Convoy',
-          name: `${convoy.kind === 'air' ? 'Supply lift' : 'Supply convoy'} to ${convoy.to}`,
+          name: `${CONVOY_LABELS[convoy.kind]} to ${convoy.to}`,
           kind: convoy.kind,
           from: convoy.from,
           to: convoy.to,
@@ -406,27 +463,6 @@ export function useMapItems(
       const objective = objectivesByName.get(objectiveId)
       if (objective != null) opponentObjectives.push(objective.position)
     }
-    for (const [coalition, objectiveIds] of [
-      ['player', playerCoalition.objectiveIds ?? []],
-      ['opponent', opponentCoalition.objectiveIds ?? []]
-    ] as const) {
-      for (const objectiveId of objectiveIds) {
-        const objective = objectivesByName.get(objectiveId)
-        if (objective?.type !== 'Town') continue
-        const position = tryDcsPositionToLngLat(
-          theatre.name,
-          objective.position.x,
-          objective.position.y
-        )
-        if (!position) continue
-        objectiveMarkers.push({
-          id: `town-${objectiveId}`,
-          name: objective.name,
-          coalition,
-          position
-        })
-      }
-    }
     addStructureMarkers(playerCoalition.structures ?? [], 'player')
     addStructureMarkers(opponentCoalition.structures ?? [], 'opponent')
     addGroundGroupMarkers(playerCoalition.groundGroups ?? [], 'player')
@@ -440,55 +476,7 @@ export function useMapItems(
       ...createEwrMapItems(opponentCoalition.ewrGroups ?? [], 'opponent', theatre.name),
       ...createGciMapItems(campaign, theatre)
     )
-    if (isGermanyIadsTheatre(theatre.name)) {
-      const iadsOwners = germanyIadsOwnersFromObjectives(
-        theatre.objectives,
-        playerCoalition.objectiveIds ?? [],
-        opponentCoalition.objectiveIds ?? []
-      )
-      for (const site of getGermanyIadsSites(campaignEra)) {
-        if (site.kind === 'support' || site.kind === 'airbase') continue
-        const position = tryDcsPositionToLngLat(theatre.name, site.x, site.y)
-        if (!position) continue
-        const coalition = germanyIadsControllingCoalition(site, iadsOwners)
-        if (site.kind === 'sam' || site.kind === 'aaa') {
-          if (isGermanyIadsSamDestroyed(site, germanyIadsDeadUnits)) continue
-          mapItems.push({
-            id: site.id,
-            type: 'SAM',
-            objectiveId: site.objectiveId,
-            name: site.id,
-            coalition,
-            position,
-            range: site.range ?? 0,
-            active: true
-          })
-          continue
-        }
-        if (site.kind === 'ewr') {
-          if (!livingGermanyIadsSite(site, germanyIadsDeadUnits)) continue
-          mapItems.push({
-            id: site.id,
-            type: 'EWR',
-            objectiveId: site.objectiveId,
-            name: site.units[0]?.type ?? site.id,
-            coalition,
-            position,
-            active: true
-          })
-          continue
-        }
-        mapItems.push({
-          id: site.id,
-          type: 'Structure',
-          objectiveId: site.objectiveId,
-          name: site.id,
-          structureType: 'Command Center',
-          coalition,
-          position
-        })
-      }
-    }
+    mapItems.push(...germanyIadsItems)
     mapItems.push(
       ...createNavalGroupMapItems(playerCoalition.navalGroups ?? [], 'player', theatre.name),
       ...createNavalGroupMapItems(
@@ -640,8 +628,7 @@ export function useMapItems(
     scenarioGoal,
     theatre,
     campaignTime,
-    campaignEra,
-    germanyIadsDeadUnits,
+    germanyIadsItems,
     options.showGoalMarkers,
     options.showObjectiveMarkers,
     campaign

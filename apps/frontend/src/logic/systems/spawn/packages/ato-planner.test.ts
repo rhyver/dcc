@@ -166,6 +166,189 @@ function plannerPolicy(overrides: Partial<AtoPlannerPolicy> = {}): AtoPlannerPol
 }
 
 describe('ATO package planner', () => {
+  function addPriorityTargets(campaign: Campaign) {
+    campaign.coalitions.opponent.structures = [
+      {
+        id: 'depot',
+        type: 'Ammo Depot',
+        name: 'Depot',
+        objectiveId: 'Target Objective',
+        position: { x: 50_000, y: 0 },
+        resources: 0,
+        buildings: [{ offset: { x: 0, y: 0 }, type: 'Workshop A', alive: true }]
+      },
+      {
+        id: 'factory',
+        type: 'Factory',
+        name: 'Factory',
+        objectiveId: 'Target Objective',
+        position: { x: 50_000, y: 0 },
+        resources: 0,
+        buildings: [{ offset: { x: 0, y: 0 }, type: 'Workshop A', alive: true }]
+      }
+    ]
+  }
+
+  test('target priorities choose a preferred structure before scheduling the strike', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const campaign = createCampaign({ playerAircraft: { 'Pinpoint Strike': ['F-16C_50'] } })
+    addPriorityTargets(campaign)
+    campaign.priorities = { hq: false, targets: { industry: 5, logistics: 1 } }
+    expect(
+      planAtoPackages(campaign, 'player', createContext(), plannerPolicy()).admitted.find(
+        (plan) => plan.kind === 'strike'
+      )?.targetId
+    ).toBe('factory')
+    campaign.priorities.hq = true
+    expect(
+      planAtoPackages(campaign, 'player', createContext(), plannerPolicy()).admitted.find(
+        (plan) => plan.kind === 'strike'
+      )?.targetId
+    ).toBe('depot')
+  })
+
+  test('a forbidden target does not discard the strike when an allowed target exists', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const campaign = createCampaign({ playerAircraft: { 'Pinpoint Strike': ['F-16C_50'] } })
+    addPriorityTargets(campaign)
+    campaign.operationProfile = {
+      archetype: 'attrition',
+      frontlineShape: 'linear',
+      tempo: 'standard'
+    }
+    campaign.priorities = { hq: false, targets: { logistics: 0 } }
+    expect(
+      planAtoPackages(campaign, 'player', createContext(), plannerPolicy()).admitted.find(
+        (plan) => plan.kind === 'strike'
+      )?.targetId
+    ).toBe('factory')
+  })
+
+  test('a higher target priority overrides the attrition preference for depots', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const campaign = createCampaign({ playerAircraft: { 'Pinpoint Strike': ['F-16C_50'] } })
+    addPriorityTargets(campaign)
+    campaign.operationProfile = {
+      archetype: 'attrition',
+      frontlineShape: 'linear',
+      tempo: 'standard'
+    }
+    campaign.priorities = { hq: false, targets: { industry: 4 } }
+    expect(
+      planAtoPackages(campaign, 'player', createContext(), plannerPolicy()).admitted.find(
+        (plan) => plan.kind === 'strike'
+      )?.targetId
+    ).toBe('factory')
+  })
+
+  test.each(['mission', 'target'] as const)(
+    'Never suppression (%s) blocks embedded SEAD/DEAD and holds the covered strike',
+    (setting) => {
+      vi.spyOn(Math, 'random').mockReturnValue(0)
+      const campaign = createCampaign({
+        playerAircraft: {
+          'Pinpoint Strike': ['F-16C_50'],
+          SEAD: ['F-16C_50'],
+          DEAD: ['F-16C_50']
+        }
+      })
+      addPriorityTargets(campaign)
+      campaign.coalitions.opponent.samGroups = [
+        { id: 'sam', type: 'SA-6', objectiveId: 'Target Objective' }
+      ]
+      campaign.priorities = {
+        hq: false,
+        ...(setting === 'mission' ? { missions: { sead: 0 } } : { targets: { airDefense: 0 } })
+      }
+      const result = planAtoPackages(campaign, 'player', createContext(), plannerPolicy())
+      expect(
+        result.candidates
+          .flatMap((plan) => plan.flights)
+          .some((flight) => flight.task === 'SEAD' || flight.task === 'DEAD')
+      ).toBe(false)
+      expect(result.rejected).toContainEqual(
+        expect.objectContaining({ kind: 'strike', reason: 'threat too high' })
+      )
+      expect(result.admitted.some((plan) => plan.kind === 'strike')).toBe(false)
+    }
+  )
+
+  test('Never defensive counter-air also excludes automatic strike escorts', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const campaign = createCampaign({
+      playerAircraft: { 'Pinpoint Strike': ['F-86F Sabre'], CAP: ['F-86F Sabre'] }
+    })
+    addPriorityTargets(campaign)
+    campaign.priorities = { hq: false, missions: { dca: 0 } }
+    const result = planAtoPackages(campaign, 'player', createContext(), plannerPolicy())
+    expect(
+      result.admitted.find((plan) => plan.kind === 'strike')?.flights.map((flight) => flight.task)
+    ).toEqual(['Pinpoint Strike'])
+  })
+
+  test('Never ground forces leaves defensive intercepts available', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const campaign = createCampaign({ playerAircraft: { Intercept: ['F-86F Sabre'] } })
+    addInboundRaid(campaign)
+    campaign.priorities = { hq: false, targets: { groundForces: 0 } }
+    expect(
+      planAtoPackages(campaign, 'player', createContext(), plannerPolicy()).admitted.some(
+        (plan) => plan.kind === 'intercept'
+      )
+    ).toBe(true)
+  })
+
+  function addNavalTarget(campaign: Campaign) {
+    const group = scenarios.find((scenario) => scenario.id === 'falklands-1982')!.navalGroups!
+      .opponent[0]!
+    campaign.coalitions.opponent.navalGroups = [
+      { ...structuredClone(group), id: 'enemy-ship', position: { x: 60_000, y: 0 } }
+    ]
+  }
+
+  test('anti-shipping priorities change admission against competing counter-air and Never excludes it', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0)
+    const campaign = createCampaign({
+      playerAircraft: { CAP: ['F-16C_50'], 'Antiship Strike': ['F-16C_50'] }
+    })
+    addNavalTarget(campaign)
+    const policy = plannerPolicy({ maxNewPackagesPerLogicTick: 1 })
+    campaign.priorities = { hq: false, missions: { antiship: 1 } }
+    expect(planAtoPackages(campaign, 'player', createContext(), policy).admitted[0]?.kind).toBe(
+      'sweep'
+    )
+    campaign.priorities.missions!.antiship = 5
+    const high = planAtoPackages(campaign, 'player', createContext(), policy)
+    expect(high.admitted[0]?.kind).toBe('antiship')
+    commitAtoPackages(campaign, 'player', high.admitted)
+    expect(campaign.coalitions.player.flightGroups).toContainEqual(
+      expect.objectContaining({
+        task: 'Antiship Strike',
+        target: expect.objectContaining({ id: 'enemy-ship', kind: 'naval-group' })
+      })
+    )
+    campaign.coalitions.player.flightGroups = []
+    campaign.coalitions.player.packages = []
+    campaign.priorities.missions!.antiship = 0
+    expect(
+      planAtoPackages(campaign, 'player', createContext(), policy).candidates.some(
+        (plan) => plan.kind === 'antiship'
+      )
+    ).toBe(false)
+  })
+
+  test('anti-shipping obeys the shared aircraft budget', () => {
+    const campaign = createCampaign({ playerAircraft: { 'Antiship Strike': ['F-16C_50'] } })
+    addNavalTarget(campaign)
+    const result = planAtoPackages(
+      campaign,
+      'player',
+      createContext(),
+      plannerPolicy({ maxActiveAircraft: 1 })
+    )
+    expect(result.candidates.some((plan) => plan.kind === 'antiship')).toBe(true)
+    expect(result.admitted).toEqual([])
+  })
   test('keeps the Falklands carrier clear of land while preserving Harrier mission reach', () => {
     const scenario = scenarios.find((entry) => entry.id === 'falklands-1982')
     const theatre = theatres.find((entry) => entry.name === scenario?.theatreName)

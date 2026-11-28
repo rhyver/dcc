@@ -10,7 +10,7 @@ import {
   getAcquirableCareerAircraft,
   scenarios
 } from '@dcc/data'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 
 import { Button } from '@/components/ui/button'
 import { coreClient } from '@/lib/orpc'
@@ -49,6 +49,8 @@ type FactionEditorState = {
 
 export function ScenarioSelect() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const campaignMode: CampaignMode = searchParams.get('mode') === 'career' ? 'career' : 'classic'
   const availableScenarios = scenarios.filter((scenario) => scenario.available)
   const firstAvailableScenario = availableScenarios[0] ?? scenarios[0]
   const initialDefaults = getScenarioCampaignDefaults(firstAvailableScenario)
@@ -68,7 +70,6 @@ export function ScenarioSelect() {
   const [isCreatingCampaign, setIsCreatingCampaign] = useState(false)
   const [forceGpsEnabledDate, setForceGpsEnabledDate] = useState(false)
   const [playerSide, setPlayerSide] = useState<PlayerSide>('blue')
-  const [campaignMode, setCampaignMode] = useState<CampaignMode>('classic')
   const [acquisitionRule, setAcquisitionRule] = useState<CareerAcquisitionRule>('fidelity')
   const [careerAircraftName, setCareerAircraftName] = useState<string | undefined>(
     careerAircraft[0]?.aircraftName
@@ -321,7 +322,9 @@ export function ScenarioSelect() {
               <ArrowLeft className="h-4 w-4" />
               {step === 'factions' ? 'ERA' : step === 'era' ? 'SCENARIO' : 'BACK'}
             </Button>
-            <div className="retro-font text-sm text-synthwave-cyan/75">{stepSubtitle}</div>
+            <div className="retro-font text-sm text-synthwave-cyan/75">
+              {campaignMode === 'career' ? 'NEW CAREER' : 'NEW CAMPAIGN'} · {stepSubtitle}
+            </div>
           </div>
 
           <motion.div
@@ -334,7 +337,7 @@ export function ScenarioSelect() {
               <span className="text-transparent bg-clip-text bg-linear-to-r from-synthwave-cyan to-synthwave-pink">
                 SELECT
               </span>
-              <span className="ml-3 text-white drop-shadow-[0_0_14px_rgba(217,68,58,0.45)]">
+              <span className="ml-3 text-white drop-shadow-[0_0_14px_color-mix(in_srgb,var(--synthwave-pink)_45%,transparent)]">
                 {stepTitle}
               </span>
             </h1>
@@ -367,7 +370,6 @@ export function ScenarioSelect() {
               installedMods={installedMods}
               escalationEnabled={escalationEnabled}
               eraDurationDays={eraDurationDays}
-              onSelectCampaignMode={setCampaignMode}
               onSelectAcquisitionRule={setAcquisitionRule}
               onSelectCareerAircraft={setCareerAircraftName}
               onToggleEscalation={(enabled) => {

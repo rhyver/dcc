@@ -41,7 +41,8 @@ export const convoyCargo = z.object({
  */
 export const supplyConvoy = z.object({
   id: z.string(),
-  kind: z.enum(['road', 'air']),
+  /** Trucks on the road, a helicopter lift, or a transport aircraft dropping over the node. */
+  kind: z.enum(['road', 'air', 'airlift']),
   routeId: z.string(),
   from: z.string(),
   to: z.string(),
@@ -51,7 +52,7 @@ export const supplyConvoy = z.object({
   nextPoint: z.number().int().min(1),
   position: z.object({ x: z.number(), y: z.number() }),
   cargo: convoyCargo,
-  /** Trucks (or helicopters) still running; the cargo shrinks with each one lost. */
+  /** Trucks or aircraft still running; the cargo shrinks with each one lost. */
   vehicles: z.number().int().min(1),
   departedAt: z.date()
 })

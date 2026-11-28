@@ -191,6 +191,38 @@ describe('immersion', () => {
     expect(Math.hypot(first.x - second.x, first.y - second.y)).toBeGreaterThanOrEqual(80)
   })
 
+  test('an airlift is flown by a transport aircraft that drops over the node', () => {
+    const mission = createMission()
+    const campaign = createCampaign()
+    campaign.coalitions.player.supplyConvoys = [
+      {
+        id: 'lift-1',
+        kind: 'airlift',
+        routeId: 'Alpha->Depot',
+        from: 'Alpha',
+        to: 'Depot',
+        path: [
+          { x: 0, y: 0 },
+          { x: 60_000, y: 0 }
+        ],
+        nextPoint: 1,
+        position: { x: 20_000, y: 0 },
+        cargo: { supply: 90, fuel: 40, munitions: 30, repair: 20 },
+        vehicles: 1,
+        departedAt: new Date('1985-06-01T07:30:00Z')
+      }
+    ]
+
+    const added = addSupplyConvoys(mission, campaign, theatre, keepAll, idCounter(mission))
+
+    expect(added).toEqual([`${CONVOY_PREFIX}player-lift-1`])
+    expect(mission.coalition.blue.country?.[0]?.helicopter).toBeUndefined()
+    const airlift = mission.coalition.blue.country?.[0]?.plane?.group[0]
+    expect(airlift?.units[0]?.type).toBe('An-26B')
+    expect(airlift?.lateActivation).toBe(false)
+    expect(airlift?.route?.points.at(-1)).toMatchObject({ x: 60_000, y: 0, type: 'Turning Point' })
+  })
+
   test('convoys and ambient flights follow the culling plan and the toggles', () => {
     const mission = createMission()
     const culled = {

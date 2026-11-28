@@ -2,12 +2,15 @@ import { schemas } from '@dcc/contracts'
 import {
   campaignGciEnabled,
   campaignIadsEra,
+  germanyIadsControllingCoalition,
+  germanyIadsOwnersFromObjectives,
   getGermanyIadsSites,
   isGermanyIadsTheatre,
   livingGermanyIadsSite
 } from '@dcc/data'
 import * as z from 'zod'
 
+import type { GermanyIadsMissionSites } from './add-germany-iads'
 import { resolveAiSkill } from './ai-skill'
 import { gciPictureAnchors } from './gci-anchors'
 
@@ -19,6 +22,7 @@ export type MissionIadsConfig = {
   name: string
   samPrefix: string
   ewrPrefix: string
+  ewrUnitNames?: string[]
   alwaysOnSamTypes: string[]
   commandCenters: string[]
   powerSources: string[]
@@ -145,19 +149,33 @@ function collectAliveStructureUnitNames(
 export function buildIadsConfig(
   mission: Mission,
   campaign: Campaign,
-  theatre?: Parameters<typeof gciPictureAnchors>[1]
+  theatre?: Parameters<typeof gciPictureAnchors>[1],
+  germanyIads?: GermanyIadsMissionSites | null
 ): MissionIadsConfig | null {
   if (campaign.campaignParams?.iads === false) return null
   const hasLivingEwr =
     campaign.coalitions.opponent.ewrGroups?.some((ewr) => isEwrActive(campaign, ewr)) ?? false
-  const hasAuthoredIads =
+  const ewrUnitNames = germanyIads?.opponentEwrUnitNames ?? []
+  let hasAuthoredIads = !!germanyIads?.opponentSamGroups || ewrUnitNames.length > 0
+  // The network must also start when every authored emitter will spawn later in the live bubble.
+  if (
+    !hasAuthoredIads &&
+    campaign.campaignParams?.worldMode === 'bubble' &&
     theatre &&
-    isGermanyIadsTheatre(theatre.name) &&
-    getGermanyIadsSites(campaignIadsEra(campaign)).some(
+    isGermanyIadsTheatre(theatre.name)
+  ) {
+    const owners = germanyIadsOwnersFromObjectives(
+      theatre.objectives,
+      campaign.coalitions.player.objectiveIds,
+      campaign.coalitions.opponent.objectiveIds
+    )
+    hasAuthoredIads = getGermanyIadsSites(campaignIadsEra(campaign)).some(
       (site) =>
         (site.kind === 'sam' || site.kind === 'ewr') &&
+        germanyIadsControllingCoalition(site, owners) === 'opponent' &&
         livingGermanyIadsSite(site, campaign.germanyIadsDeadUnits)
     )
+  }
   if (campaign.coalitions.opponent.samGroups.length === 0 && !hasLivingEwr && !hasAuthoredIads)
     return null
 
@@ -173,15 +191,19 @@ export function buildIadsConfig(
     name: `DCC-${campaign.id}-red`,
     samPrefix: 'SAM-',
     ewrPrefix: IADS_EWR_PREFIX,
+    ...(ewrUnitNames.length > 0 ? { ewrUnitNames } : {}),
     // HAWK needs time to acquire and track fast, low-level Harriers. Skynet's default kill-zone
     // wake-up leaves the radar dark until those aircraft are already at the edge of weapon range.
     alwaysOnSamTypes: campaign.scenarioId === 'falklands-1982' ? ['Hawk'] : [],
-    commandCenters: collectAliveStructureUnitNames(
-      mission,
-      campaign,
-      'opponent',
-      INFRASTRUCTURE_TYPES.commandCenters
-    ),
+    commandCenters: [
+      ...collectAliveStructureUnitNames(
+        mission,
+        campaign,
+        'opponent',
+        INFRASTRUCTURE_TYPES.commandCenters
+      ),
+      ...(germanyIads?.commandCenters ?? [])
+    ],
     powerSources: collectAliveStructureUnitNames(
       mission,
       campaign,

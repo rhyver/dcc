@@ -27,7 +27,8 @@ import { structureMarkerSvg } from './structure-icon'
 import { type ObjectiveMarker as ObjectiveMarkerType, useMapItems } from './use-map-items'
 import { cn } from '@/lib/utils'
 import { DetailsCard } from './details-card'
-import { CAUCASUS_DETAIL_MAX_ZOOM, offlineCaucasusMapStyle } from './offline-map-style'
+import { CAUCASUS_DETAIL_MAX_ZOOM, getOfflineMapStyle } from './offline-map-style'
+import { useAppTheme, mapPalettes } from '@/lib/theme'
 import {
   longRangeSamMinRangeMeters,
   resolveAircraftCullingRadiusMeters,
@@ -35,6 +36,7 @@ import {
   resolveSamCullingRadiusMeters
 } from '@dcc/contracts'
 import { tryDcsPositionToLngLat, tryLngLatToDcsPosition } from '@/logic/dcs-coordinates'
+import { isFogOfWarEnabled } from '@/logic/systems/intel'
 
 const globalWithPmtiles = globalThis as typeof globalThis & {
   __dccPmtilesProtocol?: Protocol
@@ -365,7 +367,7 @@ const WaypointLabelMarker = memo(function WaypointLabelMarker({
       style={{ zIndex: 30 }}
     >
       <div
-        className="pointer-events-none relative z-30 rounded-full bg-synthwave-dark/80 px-2 py-0.5 text-xs text-synthwave-light ring-1 ring-synthwave-pink/40 shadow-[0_0_8px_rgba(217,68,58,0.35)]"
+        className="pointer-events-none relative z-30 rounded-full bg-synthwave-dark/80 px-2 py-0.5 text-xs text-synthwave-light ring-1 ring-synthwave-pink/40 shadow-[0_0_8px_color-mix(in_srgb,var(--synthwave-pink)_35%,transparent)]"
         style={{ transform: 'translateY(5px)' }}
       >
         {waypoint.name}
@@ -424,7 +426,7 @@ const EditableWaypointMarker = memo(function EditableWaypointMarker({
           if (removable) onRemove(index)
         }}
       >
-        <span className="block h-3.5 w-3.5 rounded-full border-2 border-synthwave-pink bg-synthwave-dark shadow-[0_0_8px_rgba(255,0,170,0.6)] transition-transform group-hover:scale-125" />
+        <span className="block h-3.5 w-3.5 rounded-full border-2 border-synthwave-pink bg-synthwave-dark shadow-[0_0_8px_color-mix(in_srgb,var(--synthwave-pink)_60%,transparent)] transition-transform group-hover:scale-125" />
         <span className="pointer-events-none absolute top-4 whitespace-nowrap rounded-full bg-synthwave-dark/80 px-2 py-0.5 text-xs text-synthwave-light ring-1 ring-synthwave-pink/40">
           {waypoint.name}
         </span>
@@ -570,6 +572,8 @@ export function Map({
   showGoalMarkers?: boolean
 }) {
   const scenarioId = useSelector(activeStore, (state) => state.context.scenarioId)
+  const theme = useAppTheme()
+  const palette = mapPalettes[theme]
   const mapRef = useRef<MapRef | null>(null)
   const lastCenteredSelectionIdRef = useRef<string | null>(null)
   const [measureState, setMeasureState] = useState<MeasureState>({
@@ -708,7 +712,7 @@ export function Map({
         if (routeCorridor && item.id !== selectedPlayerFlight?.id) {
           // Mirrors mission culling: aircraft, long-range SAMs and everything else each have a band.
           const inside =
-            item.type === 'Flight Group' || (item.type === 'Convoy' && item.kind === 'air')
+            item.type === 'Flight Group' || (item.type === 'Convoy' && item.kind !== 'road')
               ? insideAircraftCorridor(item.position.lng, item.position.lat)
               : item.type === 'SAM' && item.range >= longRangeSamMinRangeMeters
                 ? insideSamCorridor(item.position.lng, item.position.lat)
@@ -985,9 +989,12 @@ export function Map({
   const groundGroupPath = useMemo(() => {
     if (!liveSelectedItem || !theatreQuery.data) return null
     const id = liveSelectedItem.id
+    // Under fog of war a sighting shows where the enemy was, not where it is or where it is going.
     const group =
       campaign.coalitions.player.groundGroups.find((g) => g.id === id) ??
-      campaign.coalitions.opponent.groundGroups.find((g) => g.id === id)
+      (isFogOfWarEnabled(campaign)
+        ? undefined
+        : campaign.coalitions.opponent.groundGroups.find((g) => g.id === id))
     if (!group) return null
     if (group.targetObjectiveId) {
       const targetObjective = theatreQuery.data.objectives.find(
@@ -1097,7 +1104,7 @@ export function Map({
       <MaplibreMap
         ref={mapRef}
         initialViewState={initialViewState}
-        mapStyle={offlineCaucasusMapStyle}
+        mapStyle={getOfflineMapStyle(theme)}
         minZoom={3}
         maxZoom={CAUCASUS_DETAIL_MAX_ZOOM}
         onClick={handleMapClick}
@@ -1225,13 +1232,13 @@ export function Map({
             <Layer
               id="culling-sam-fill"
               type="fill"
-              paint={{ 'fill-color': '#d9443a', 'fill-opacity': 0.04 }}
+              paint={{ 'fill-color': palette.signal, 'fill-opacity': 0.04 }}
             />
             <Layer
               id="culling-sam-line"
               type="line"
               paint={{
-                'line-color': '#d9443a',
+                'line-color': palette.signal,
                 'line-width': 1.5,
                 'line-opacity': 0.75,
                 'line-dasharray': [1, 2]
@@ -1263,12 +1270,12 @@ export function Map({
             <Layer
               id="culling-radius-fill"
               type="fill"
-              paint={{ 'fill-color': '#e8b730', 'fill-opacity': 0.12 }}
+              paint={{ 'fill-color': palette.accent, 'fill-opacity': 0.12 }}
             />
             <Layer
               id="culling-radius-line"
               type="line"
-              paint={{ 'line-color': '#e8b730', 'line-width': 1.5, 'line-opacity': 0.7 }}
+              paint={{ 'line-color': palette.accent, 'line-width': 1.5, 'line-opacity': 0.7 }}
             />
           </Source>
         )}
@@ -1319,7 +1326,7 @@ export function Map({
                   ],
                   'circle-opacity': 0.85,
                   'circle-stroke-width': 2,
-                  'circle-stroke-color': '#0b0a09'
+                  'circle-stroke-color': palette.outline
                 }}
               />
               <Layer
@@ -1361,7 +1368,7 @@ export function Map({
               id="measure-line-glow"
               type="line"
               paint={{
-                'line-color': '#0f0e0d',
+                'line-color': palette.casing,
                 'line-width': 7,
                 'line-opacity': 0.75
               }}
@@ -1370,7 +1377,7 @@ export function Map({
               id="measure-line"
               type="line"
               paint={{
-                'line-color': '#e8b730',
+                'line-color': palette.accent,
                 'line-width': 3,
                 'line-dasharray': [1.5, 1.2]
               }}
@@ -1386,7 +1393,7 @@ export function Map({
               anchor="center"
               style={{ zIndex: 35 }}
             >
-              <div className="pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-synthwave-dark/90 ring-2 ring-synthwave-cyan shadow-[0_0_12px_rgba(0,221,255,0.55)]">
+              <div className="pointer-events-none flex h-5 w-5 items-center justify-center rounded-full bg-synthwave-dark/90 ring-2 ring-synthwave-cyan shadow-[0_0_12px_color-mix(in_srgb,var(--synthwave-cyan)_55%,transparent)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-synthwave-cyan" />
                 {index === 0 ? null : (
                   <span className="absolute translate-x-4 -translate-y-3 rounded bg-synthwave-dark/90 px-1.5 py-0.5 text-[10px] font-semibold text-synthwave-light ring-1 ring-synthwave-cyan/35">

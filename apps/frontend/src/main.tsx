@@ -6,6 +6,11 @@ import { RouterProvider } from 'react-router'
 import { router } from './router'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClient } from './lib/query'
+import { coreClient } from './lib/orpc'
+import { applyTheme, themeStore } from './lib/theme'
+
+applyTheme(themeStore.getSnapshot().context.theme)
+void coreClient.campaign.getSettings().then((settings) => applyTheme(settings.theme))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

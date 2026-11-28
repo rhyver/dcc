@@ -7,6 +7,20 @@ const germany = getTheatreAirdromeRadio('Cold War Germany')
 const mig29Radios = getAircraftProfile('MiG-29 Fulcrum')!.radios!
 
 describe('resolveRadioPlan', () => {
+  test('uses Caucasus terrain tower frequencies and approach beacons', () => {
+    const resolved = resolveRadioPlan(
+      { comms: [[{ kind: 'homeTower', band: 'uhf' }]], adf: [{ kind: 'home', approach: 0 }] },
+      mig29Radios,
+      {
+        flightFrequency: 260.25,
+        homeBase: 'Beslan',
+        airdromeRadio: getTheatreAirdromeRadio('Caucasus')
+      }
+    )
+    expect(resolved.radios[0]?.channels).toEqual({ 1: 270 })
+    expect(resolved.radios[1]?.channels).toEqual({ 1: 1.05, 2: 0.25 })
+  })
+
   test('fills comms presets from the mission and the terrain, and ADF pairs from approach NDBs', () => {
     const resolved = resolveRadioPlan(
       {

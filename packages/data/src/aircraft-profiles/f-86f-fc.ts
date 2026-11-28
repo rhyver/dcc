@@ -80,25 +80,25 @@ export const f86fFcProfile: AircraftProfile = {
     { num: 10, label: 'R tip' }
   ],
   loadouts: [
-    stations('a2a-gar8', '2x GAR-8, 2x 120 gal', ['CAP', 'Escort', 'Intercept'], {
+    stations('a2a-gar8', 'Air patrol - Sidewinder', ['CAP', 'Escort', 'Intercept'], {
       4: TANK120,
       5: GAR8,
       6: GAR8,
       7: TANK120
     }),
-    stations('a2a-sweep', '2x GAR-8, 2x 200 gal', ['Fighter Sweep'], {
+    stations('a2a-sweep', 'Fighter sweep', ['Fighter Sweep'], {
       1: TANK200,
       5: GAR8,
       6: GAR8,
       10: TANK200
     }),
-    stations('cas-anm64', '2x AN-M64, 2x 200 gal', ['CAS', 'Ground Attack'], {
+    stations('cas-anm64', 'Close support - Bombs', ['CAS', 'Ground Attack'], {
       1: TANK200,
       4: ANM64,
       7: ANM64,
       10: TANK200
     }),
-    stations('strike-m117', '2x M117, 2x 200 gal', ['Pinpoint Strike'], {
+    stations('strike-m117', 'Heavy bomb strike', ['Pinpoint Strike'], {
       1: TANK200,
       4: M117,
       7: M117,

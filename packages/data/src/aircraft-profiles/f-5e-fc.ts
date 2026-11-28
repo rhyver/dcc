@@ -81,21 +81,21 @@ export const f5eFcProfile: AircraftProfile = {
     { num: 7, label: 'R tip' }
   ],
   loadouts: [
-    stations('a2a-p5', '2x AIM-9P5, 3 tanks', ['CAP', 'Escort', 'Intercept'], {
+    stations('a2a-p5', 'Air patrol - Sidewinder P5', ['CAP', 'Escort', 'Intercept'], {
       1: AIM9P5,
       3: TANK,
       4: TANK,
       5: TANK,
       7: AIM9P5
     }),
-    stations('a2a-p3', '2x AIM-9P3, 3 tanks', ['CAP', 'Fighter Sweep'], {
+    stations('a2a-p3', 'Fighter sweep - Sidewinder P3', ['CAP', 'Fighter Sweep'], {
       1: AIM9P3,
       3: TANK,
       4: TANK,
       5: TANK,
       7: AIM9P3
     }),
-    stations('cas-cbu', '2x AIM-9P, 2x CBU-52B, 2x Snakeye, tank', ['CAS', 'Ground Attack'], {
+    stations('cas-cbu', 'Close support - Bombs and clusters', ['CAS', 'Ground Attack'], {
       1: AIM9P,
       2: CBU52,
       3: SNAKEYE,
@@ -104,7 +104,7 @@ export const f5eFcProfile: AircraftProfile = {
       6: CBU52,
       7: AIM9P
     }),
-    stations('strike-mk82', '2x AIM-9B, 2x Snakeye, Mk-82', ['Pinpoint Strike'], {
+    stations('strike-mk82', 'Bomb strike', ['Pinpoint Strike'], {
       1: AIM9B,
       3: SNAKEYE,
       4: MK82,

@@ -428,7 +428,7 @@ export function Home() {
                   Goal reached
                 </span>
               ) : campaignStatus === 'lost' ? (
-                <span className="retro-font text-xs uppercase tracking-wide text-[#ef7f70]">
+                <span className="retro-font text-xs uppercase tracking-wide text-synthwave-pink-soft">
                   Campaign lost
                 </span>
               ) : campaignStatus === 'stalemate' ? (
@@ -621,7 +621,7 @@ export function Home() {
                           <div
                             className={`rounded border px-2 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] ${
                               getCoalitionSide(entry.coalition, playerSide) === 'blue'
-                                ? 'border-cyan-400/30 bg-cyan-950/30'
+                                ? 'border-highlight-400/30 bg-highlight-950/30'
                                 : 'border-red-400/30 bg-red-950/30'
                             } ${
                               entry.entityId
@@ -643,7 +643,7 @@ export function Home() {
                               <div className="flex items-center gap-2">
                                 <span
                                   className={`uppercase tracking-wide ${
-                                    entry.type === 'combat' ? 'text-red-300' : 'text-amber-300'
+                                    entry.type === 'combat' ? 'text-red-300' : 'text-highlight-300'
                                   }`}
                                 >
                                   {entry.type}
@@ -661,7 +661,7 @@ export function Home() {
                             <div
                               className={
                                 getCoalitionSide(entry.coalition, playerSide) === 'blue'
-                                  ? 'mt-0.5 text-cyan-100'
+                                  ? 'mt-0.5 text-highlight-100'
                                   : 'mt-0.5 text-red-100'
                               }
                             >

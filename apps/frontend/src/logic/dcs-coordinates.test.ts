@@ -3,6 +3,17 @@ import { describe, expect, test } from 'vitest'
 import { tryDcsPositionToLngLat, tryLngLatToDcsPosition } from './dcs-coordinates'
 
 describe('tryDcsPositionToLngLat', () => {
+  test.each([
+    [-356584.8125, 618472.4375, 41.601731, 41.612203],
+    [251346.78125, 341832.1875, 47.249909, 38.833317]
+  ])('matches DCS Caucasus beacon at %i, %i in both directions', (x, z, lat, lng) => {
+    const coordinate = tryDcsPositionToLngLat('Caucasus', x, z)
+    expect(coordinate?.lat).toBeCloseTo(lat, 5)
+    expect(coordinate?.lng).toBeCloseTo(lng, 5)
+    const position = tryLngLatToDcsPosition('Caucasus', lng, lat)!
+    expect(Math.hypot(position.x - x, position.y - z)).toBeLessThan(1)
+  })
+
   test('converts positions inside the theatre coordinate grid', () => {
     expect(tryDcsPositionToLngLat('SouthAtlantic', 87_610, 184_267)).toEqual({
       lat: expect.any(Number),

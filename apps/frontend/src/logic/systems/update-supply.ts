@@ -4,7 +4,8 @@ import type * as z from 'zod'
 
 import { calculateDistance } from '../utils/calculate-distance'
 import { logisticsInterdictionAt } from './logistics-interdiction'
-import { dispatchConvoy, moveConvoys } from './supply-convoys'
+import { supplyNodeLandmass } from './landmass'
+import { dispatchConvoy, hasSupplyHelicopters, moveConvoys } from './supply-convoys'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type Coalition = z.infer<typeof schemas.coalition>
@@ -49,6 +50,16 @@ export function setCampaignSupplyMode(draft: Campaign, supplyMode: 'virtual' | '
       if (supply.repair) supply.repair.productionRate = productionRate * 0.2
     }
   }
+}
+
+/**
+ * Convoys are the supply model on every map. Saves that never chose a mode switch to them, which
+ * also moves airdromes to the sustained per-hour rate. Saves from the community fork already run
+ * at that rate; read as 'virtual', it would apply every second.
+ */
+export function migrateLegacySupplyMode(draft: Campaign) {
+  if (draft.campaignParams?.supplyMode) return
+  setCampaignSupplyMode(draft, 'convoy')
 }
 
 const DEFAULT_FLIGHT_LOGISTICS_COST = { fuel: 120, munitions: 80, repair: 30, supply: 60 }
@@ -108,7 +119,13 @@ export function updateSupply(
     const destinationPosition = nodePositions.get(nodeId)
     if (!destinationPosition) continue
 
-    const source = findNearestLogisticsHub(supplyNodes, nodePositions, nodeId, destinationPosition)
+    const source = findNearestLogisticsHub(
+      supplyNodes,
+      nodePositions,
+      nodeId,
+      destinationPosition,
+      convoyMode ? (id, position) => supplyNodeLandmass(theatre, id, position) : undefined
+    )
     if (!source) continue
 
     const route = upsertRoute(supply, source.id, nodeId)
@@ -128,16 +145,18 @@ export function updateSupply(
     )
 
     // Supply moves only inside convoys: the hub loads one per route and it has to arrive.
-    if (convoyMode)
+    // Across water it is flown; before supply aircraft it is shipped without a convoy.
+    if (convoyMode && (!source.overWater || hasSupplyHelicopters(draft.era)))
       dispatchConvoy({
         draft,
         coalition,
         theatre,
         route,
         source,
-        destination: { id: nodeId, supply, position: destinationPosition }
+        destination: { id: nodeId, supply, position: destinationPosition },
+        overWater: source.overWater
       })
-    else transferAlongRoute(source.supply, supply, route, timeFactor)
+    else transferAlongRoute(source.supply, supply, route, productionFactor)
   }
 
   if (convoyMode || draft.coalitions[coalition].supplyConvoys?.length)
@@ -380,18 +399,23 @@ export function getSupplyStatus(percentage: number): Supply['status'] {
   return 'depleted'
 }
 
+/**
+ * The closest hub with stock to spare. Given landmasses, a hub on the destination's own land wins
+ * over a closer one across water.
+ */
 function findNearestLogisticsHub(
   supplyNodes: Record<string, Supply>,
   positions: Map<string, Position>,
   destinationId: string,
-  destinationPosition: Position
+  destinationPosition: Position,
+  landmassOf?: (nodeId: string, position: Position) => string
 ) {
-  let nearest: {
-    id: string
-    supply: Supply
-    position: Position
-  } | null = null
+  type Hub = { id: string; supply: Supply; position: Position; overWater: boolean }
+  const destinationLandmass = landmassOf?.(destinationId, destinationPosition)
+  let nearest: Hub | null = null
   let nearestDistance = Number.POSITIVE_INFINITY
+  let nearestOnLand: Hub | null = null
+  let nearestOnLandDistance = Number.POSITIVE_INFINITY
 
   for (const [nodeId, supply] of Object.entries(supplyNodes)) {
     if (nodeId === destinationId || supply.logistics?.hub !== true) continue
@@ -401,13 +425,19 @@ function findNearestLogisticsHub(
     if (!position) continue
 
     const distance = calculateDistance(position, destinationPosition)
+    const overWater =
+      destinationLandmass != null && landmassOf?.(nodeId, position) !== destinationLandmass
     if (distance < nearestDistance) {
       nearestDistance = distance
-      nearest = { id: nodeId, supply, position }
+      nearest = { id: nodeId, supply, position, overWater }
+    }
+    if (!overWater && distance < nearestOnLandDistance) {
+      nearestOnLandDistance = distance
+      nearestOnLand = { id: nodeId, supply, position, overWater }
     }
   }
 
-  return nearest
+  return nearestOnLand ?? nearest
 }
 
 function upsertRoute(supply: Supply, from: string, to: string): LogisticsRoute {

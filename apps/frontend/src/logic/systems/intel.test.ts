@@ -3,7 +3,7 @@ import { produce } from 'immer'
 import { describe, expect, test } from 'vitest'
 import type * as z from 'zod'
 
-import { isEnemyKnown, updateIntel } from './intel'
+import { isEnemyKnown, migrateLegacyFogOfWar, updateIntel } from './intel'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 
@@ -101,5 +101,28 @@ describe('fog of war', () => {
     })
     expect(next.coalitions.player.intel).toBeUndefined()
     expect(isEnemyKnown(next, 'player', 'far')).toBe(true)
+  })
+})
+
+describe('migrateLegacyFogOfWar', () => {
+  test('keeps fog on for a save that tracked intel without the flag', () => {
+    const save = campaign({ ...side([]), intel: {} }, side([]))
+    save.campaignParams = {}
+    migrateLegacyFogOfWar(save)
+    expect(save.campaignParams.fogOfWar).toBe(true)
+  })
+
+  test('leaves fog off for a save that never tracked intel', () => {
+    const save = campaign(side([]), side([]))
+    save.campaignParams = {}
+    migrateLegacyFogOfWar(save)
+    expect(save.campaignParams.fogOfWar).toBeUndefined()
+  })
+
+  test('respects fog the player switched off', () => {
+    const save = campaign({ ...side([]), intel: {} }, side([]))
+    save.campaignParams = { fogOfWar: false }
+    migrateLegacyFogOfWar(save)
+    expect(save.campaignParams.fogOfWar).toBe(false)
   })
 })

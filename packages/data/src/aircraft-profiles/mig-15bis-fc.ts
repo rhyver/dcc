@@ -75,19 +75,19 @@ export const mig15bisFcProfile: AircraftProfile = {
     { num: 2, label: 'R wing' }
   ],
   loadouts: [
-    stations('a2a-400', '2x 400 L', ['CAP', 'Escort', 'Intercept'], {
+    stations('a2a-400', 'Air patrol', ['CAP', 'Escort', 'Intercept'], {
       1: TANK400,
       2: TANK400
     }),
-    stations('a2a-600', '2x 600 L', ['Fighter Sweep'], {
+    stations('a2a-600', 'Long-range air patrol', ['Fighter Sweep'], {
       1: TANK600,
       2: TANK600
     }),
-    stations('cas-fab50', '2x FAB-50', ['CAS'], {
+    stations('cas-fab50', 'Close support - Light bombs', ['CAS'], {
       1: FAB50,
       2: FAB50
     }),
-    stations('attack-fab100', '2x FAB-100M', ['Ground Attack'], {
+    stations('attack-fab100', 'Ground attack - Bombs', ['Ground Attack'], {
       1: FAB100,
       2: FAB100
     })

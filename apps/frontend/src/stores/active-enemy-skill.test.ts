@@ -25,14 +25,17 @@ describe('campaign enemy AI skill', () => {
 
   test('restores Default without removing other mission settings', () => {
     const campaign = structuredClone(originalCampaign)
-    campaign.campaignParams = { culling: false, enemySkill: 'Excellent' }
+    campaign.campaignParams = { culling: false, enemySkill: 'Excellent', supplyMode: 'convoy' }
     activeStore.send({ type: 'loadCampaign', campaign })
     activeStore.send({ type: 'setEnemySkill', enemySkill: undefined })
 
     const saved = schemas.campaign.campaign.parse(activeStore.getSnapshot().context)
     activeStore.send({ type: 'loadCampaign', campaign: saved })
 
-    expect(activeStore.getSnapshot().context.campaignParams).toEqual({ culling: false })
+    expect(activeStore.getSnapshot().context.campaignParams).toEqual({
+      culling: false,
+      supplyMode: 'convoy'
+    })
   })
 
   test('accepts old campaigns and rejects unsupported skill values', () => {

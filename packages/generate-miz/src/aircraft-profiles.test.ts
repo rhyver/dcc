@@ -37,9 +37,20 @@ describe.each(cases)('the %s profile', (_name, profile: AircraftProfile) => {
     }
   })
 
-  test('no two stores share an ammo name, so the rounds left are counted per store', () => {
+  test('ordinary stores have distinct ammo names and mixed stores define their composition', () => {
     const owners = new Map<string, string>()
     for (const weapon of profile.weapons) {
+      if (weapon.ammoComposition) {
+        const components = Object.entries(weapon.ammoComposition)
+        expect(components.map(([name]) => name).sort(), weapon.name).toEqual(
+          [...weapon.ammoNames].sort()
+        )
+        expect(
+          components.reduce((sum, [, count]) => sum + count, 0),
+          weapon.name
+        ).toBe(weapon.roundsPerStore)
+        continue
+      }
       for (const name of weapon.ammoNames) {
         expect(
           owners.get(name),

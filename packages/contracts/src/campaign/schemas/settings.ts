@@ -1,5 +1,7 @@
 import * as z from 'zod'
 
+export const appTheme = z.enum(['synthwave', 'tactical'])
+
 export const settings = z.object({
   missionExportPath: z.string().optional(),
   dcsInstallPath: z.string().optional(),
@@ -8,6 +10,7 @@ export const settings = z.object({
   aiApiKey: z.string().optional(),
   aiModel: z.string().optional(),
   disableAutoUpdate: z.boolean().optional(),
+  theme: appTheme.optional(),
   lastViewPath: z.string().optional(),
   hasCompletedWelcome: z.boolean().optional()
 })

@@ -3,6 +3,7 @@ import * as z from 'zod'
 import { dcs } from '../../dcs'
 import { aircraft } from '../../schemas/aircraft'
 import { waypoint } from '../../schemas/flightplan'
+import { aircraftUsage } from '../../schemas/mission-state'
 import { radioPlan } from '../../schemas/radio-plan'
 import { task } from '../../schemas/task'
 
@@ -24,8 +25,19 @@ export const careerAirframe = z.object({
   tailNumber: z.string(),
   aircraftName: dcs.aircraftName,
   condition: z.enum(['new', 'used']),
-  /** Structural condition, 1 = pristine. Battle damage lowers it; repairs restore it. */
+  /** Condition, 1 = pristine. Damage and operational wear lower it; repairs restore it. */
   integrity: z.number().min(0).max(1),
+  /** Lifetime usage; absent on aircraft saved before usage tracking. Repairs retain this history. */
+  usage: aircraftUsage.optional(),
+  lastSortieWear: z
+    .object({
+      flight: z.number().nonnegative(),
+      cycles: z.number().nonnegative(),
+      weapons: z.number().nonnegative(),
+      overstress: z.number().nonnegative(),
+      landing: z.number().nonnegative()
+    })
+    .optional(),
   /** Defects a used aircraft came with, unknown to the player until an overhaul. */
   hiddenDefects: z.array(careerFailure).default([]),
   /** Airfield the aircraft is parked at. It only changes when the aircraft lands elsewhere. */

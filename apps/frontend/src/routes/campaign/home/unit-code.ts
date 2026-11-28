@@ -34,7 +34,8 @@ const sidcUnitCode = {
   attackHelicopter: 'MHA---',
   csar: 'MHH---',
   supply: 'USS---',
-  utilityHelicopter: 'MHU---'
+  utilityHelicopter: 'MHU---',
+  cargoAirlift: 'MFC---'
 }
 
 type SidcUnitCodeKey = keyof typeof sidcUnitCode
@@ -103,7 +104,11 @@ function getUnitCode(item: z.infer<typeof schemas.MapItem>): SidcUnitCodeKey {
     case 'Downed Pilot':
       return 'downedPilot'
     case 'Convoy':
-      return item.kind === 'air' ? 'utilityHelicopter' : 'supply'
+      return item.kind === 'airlift'
+        ? 'cargoAirlift'
+        : item.kind === 'air'
+          ? 'utilityHelicopter'
+          : 'supply'
     case 'SAM':
       return 'airDefenceMissle'
     case 'EWR':
@@ -139,7 +144,7 @@ function getDomain(item: z.infer<typeof schemas.MapItem>): 'air' | 'ground' | 's
     case 'Flight Group':
       return 'air'
     case 'Convoy':
-      return item.kind === 'air' ? 'air' : 'ground'
+      return item.kind === 'road' ? 'ground' : 'air'
     case 'Naval Group':
       return 'sea'
     default:

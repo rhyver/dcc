@@ -30,12 +30,14 @@ export function CareerPresetEditor({
   open,
   aircraftName,
   presetId,
+  sourceLoadoutId,
   onClose
 }: {
   open: boolean
   /** Type the preset is for; defaults to the type the career screens open on. */
   aircraftName?: string
   presetId?: string
+  sourceLoadoutId?: string
   onClose: (savedPresetId?: string) => void
 }) {
   const career = useSelector(activeStore, (state) => state.context.career)
@@ -47,7 +49,12 @@ export function CareerPresetEditor({
   const editing = career?.presets.find((preset) => preset.id === presetId)
   const [name, setName] = useState(editing?.name ?? '')
   const [stations, setStations] = useState<Stations>(() =>
-    toStations(editing?.pylons ?? aircraft?.loadouts[0]?.pylons ?? [])
+    toStations(
+      editing?.pylons ??
+        loadouts.find((entry) => entry.id === sourceLoadoutId)?.pylons ??
+        aircraft?.loadouts[0]?.pylons ??
+        []
+    )
   )
 
   if (!career || !aircraft) return null
@@ -84,8 +91,7 @@ export function CareerPresetEditor({
             {editing ? 'Edit preset' : 'New preset'}
           </DialogTitle>
           <DialogDescription className="text-secondary/70">
-            Stations are shown as seen from behind the aircraft. Stores come from your stock at
-            takeoff.
+            Start with an existing loadout, then customize stations only if needed.
           </DialogDescription>
         </DialogHeader>
 
@@ -93,11 +99,13 @@ export function CareerPresetEditor({
           <input
             className="min-w-56 flex-1 rounded border border-white/15 bg-black/40 px-2 py-1.5"
             placeholder="Preset name"
+            aria-label="Preset name"
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
           <span className="text-white/50">Start from</span>
           <select
+            aria-label="Start from loadout"
             className="rounded border border-white/15 bg-black/40 px-2 py-1.5"
             value=""
             onChange={(event) => {
@@ -116,54 +124,63 @@ export function CareerPresetEditor({
           </select>
         </div>
 
-        <div className="synthwave-scrollbar grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-1.5 overflow-y-auto">
-          {aircraft.stations.map((station) => {
-            const options = aircraft.weapons.filter((weapon) =>
-              weapon.stations.includes(station.num)
-            )
-            const selected = stations[station.num]
-            return (
-              <div
-                key={station.num}
-                className={cn(
-                  'flex flex-col gap-1.5 rounded border p-2',
-                  selected ? 'border-synthwave-cyan/40 bg-synthwave-cyan/5' : 'border-white/10'
-                )}
-              >
-                <div className="text-[10px] uppercase tracking-[0.14em] text-white/45">
-                  {station.num} · {station.label}
-                </div>
-                <select
-                  className="w-full rounded border border-white/15 bg-black/50 px-1 py-1 text-xs"
-                  value={selected ?? ''}
-                  onChange={(event) =>
-                    setStations((current) => ({
-                      ...current,
-                      [station.num]: event.target.value || undefined
-                    }))
-                  }
+        <details className="synthwave-scrollbar min-h-0 overflow-y-auto rounded border border-white/10">
+          <summary className="cursor-pointer px-3 py-2 text-sm text-white/65">
+            Advanced · Edit individual stations
+          </summary>
+          <p className="px-3 pb-2 text-xs text-white/40">
+            Stations are shown as seen from behind the aircraft.
+          </p>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-1.5 px-2 pb-2">
+            {aircraft.stations.map((station) => {
+              const options = aircraft.weapons.filter((weapon) =>
+                weapon.stations.includes(station.num)
+              )
+              const selected = stations[station.num]
+              return (
+                <div
+                  key={station.num}
+                  className={cn(
+                    'flex flex-col gap-1.5 rounded border p-2',
+                    selected ? 'border-synthwave-cyan/40 bg-synthwave-cyan/5' : 'border-white/10'
+                  )}
                 >
-                  <option value="">Empty</option>
-                  {options.map((weapon) => (
-                    <option key={weapon.id} value={weapon.id}>
-                      {weapon.name}
-                    </option>
-                  ))}
-                </select>
-                <div className="min-h-4 text-center text-[11px] text-white/70">
-                  {weaponName(selected) ?? '—'}
+                  <div className="text-[10px] uppercase tracking-[0.14em] text-white/45">
+                    {station.num} · {station.label}
+                  </div>
+                  <select
+                    aria-label={`Station ${station.num}: ${station.label}`}
+                    className="w-full rounded border border-white/15 bg-black/50 px-1 py-1 text-xs"
+                    value={selected ?? ''}
+                    onChange={(event) =>
+                      setStations((current) => ({
+                        ...current,
+                        [station.num]: event.target.value || undefined
+                      }))
+                    }
+                  >
+                    <option value="">Empty</option>
+                    {options.map((weapon) => (
+                      <option key={weapon.id} value={weapon.id}>
+                        {weapon.name}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="min-h-4 text-center text-[11px] text-white/70">
+                    {weaponName(selected) ?? '—'}
+                  </div>
                 </div>
-              </div>
-            )
-          })}
-        </div>
+              )
+            })}
+          </div>
+        </details>
 
         <div className="space-y-1 rounded border border-white/10 bg-white/[0.03] p-3 text-sm">
           <div className="text-xs font-semibold uppercase tracking-[0.15em] text-white/50">
             Per aircraft
           </div>
           {neededPerAircraft.size === 0 ? (
-            <div className="text-white/40">No stores, guns only.</div>
+            <div className="text-white/40">No external stores.</div>
           ) : (
             [...neededPerAircraft].map(([weaponId, count]) => {
               const owned = getStock(career, aircraft.aircraftName)[weaponId] ?? 0

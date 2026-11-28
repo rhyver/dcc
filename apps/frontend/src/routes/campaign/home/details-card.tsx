@@ -49,7 +49,7 @@ function getSupplyTone(current: number, max: number) {
   const value = max > 0 ? current / max : 0
   if (value <= 0.15) return 'text-red-300'
   if (value <= 0.35) return 'text-amber-300'
-  return 'text-amber-300'
+  return 'text-highlight-300'
 }
 
 function getConnectedRoutes(
@@ -244,7 +244,7 @@ export function DetailsCard({
 
   return (
     <div className="absolute top-28 right-4 z-1100 flex max-h-[calc(100vh-9rem)] w-80 flex-col">
-      <Card className="flex min-h-0 flex-col overflow-hidden backdrop-blur-md bg-synthwave-dark/80 border-synthwave-pink/30 text-synthwave-light shadow-[0_0_15px_rgba(217,68,58,0.3)]">
+      <Card className="flex min-h-0 flex-col overflow-hidden backdrop-blur-md bg-synthwave-dark/80 border-synthwave-pink/30 text-synthwave-light shadow-[0_0_15px_color-mix(in_srgb,var(--synthwave-pink)_30%,transparent)]">
         <CardHeader className="shrink-0">
           <CardTitle className="text-synthwave-cyan retro-font">{headerTitle}</CardTitle>
           <CardDescription className="text-secondary">{headerSubtitle}</CardDescription>
@@ -480,7 +480,7 @@ export function DetailsCard({
                   className={cn(
                     'capitalize',
                     selectedNavalGroup.state === 'operational'
-                      ? 'text-amber-300'
+                      ? 'text-highlight-300'
                       : selectedNavalGroup.state === 'sunk'
                         ? 'text-red-300'
                         : 'text-amber-300'
@@ -531,7 +531,7 @@ export function DetailsCard({
                           className={cn(
                             'shrink-0 capitalize',
                             unit.state === 'operational'
-                              ? 'text-amber-300/80'
+                              ? 'text-highlight-300/80'
                               : unit.state === 'sunk'
                                 ? 'text-red-300'
                                 : 'text-amber-300'

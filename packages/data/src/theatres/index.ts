@@ -1,5 +1,6 @@
 import type { AirdromeRadio } from './airdrome-radio'
 import { caucasus } from './caucasus'
+import { airdromeRadio as caucasusRadio } from './caucasus/airdrome-radio'
 import { germanyColdWar } from './germany-cold-war'
 import { airdromeRadio as germanyColdWarRadio } from './germany-cold-war/airdrome-radio'
 import { persianGulf } from './persian-gulf'
@@ -11,6 +12,7 @@ export type { AirdromeRadio } from './airdrome-radio'
 export const theatres = [caucasus, germanyColdWar, persianGulf, southAtlantic, syria]
 
 const airdromeRadioByTheatre: Record<string, Record<string, AirdromeRadio>> = {
+  [caucasus.name]: caucasusRadio,
   [germanyColdWar.name]: germanyColdWarRadio
 }
 

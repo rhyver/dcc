@@ -94,8 +94,7 @@ export function WorldModeMenu() {
             <span>
               Physical supply convoys
               <span className="block text-secondary">
-                Cargo reaches objectives when trucks arrive. Existing campaigns use continuous
-                supply.
+                Cargo reaches objectives when trucks arrive. Turn off for continuous supply.
               </span>
             </span>
           </label>

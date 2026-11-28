@@ -1,5 +1,19 @@
 import * as z from 'zod'
 
+/** Cumulative measured usage for one unit during a mission; G and landing loads are sampled estimates. */
+export const aircraftUsage = z.object({
+  flightSeconds: z.number().finite().nonnegative(),
+  takeoffs: z.number().int().nonnegative(),
+  landings: z.number().int().nonnegative(),
+  weaponsReleased: z.number().int().nonnegative(),
+  gunRoundsFired: z.number().int().nonnegative(),
+  peakG: z.number().finite(),
+  minG: z.number().finite(),
+  overstressGSeconds: z.number().finite().nonnegative(),
+  hardLandings: z.number().int().nonnegative(),
+  maxLandingSinkRate: z.number().finite().nonnegative()
+})
+
 const missionStateAmmo = z.object({
   typeName: z.string().optional(),
   displayName: z.string().optional(),
@@ -119,6 +133,12 @@ export const missionState = z
     missionId: z.string(),
     sortieId: z.string().optional(),
     missionEnded: z.boolean().optional(),
+    aircraftUsage: z
+      .preprocess(
+        (value) => (Array.isArray(value) && value.length === 0 ? {} : value),
+        z.record(z.string(), aircraftUsage)
+      )
+      .optional(),
     time: z.number().optional(),
     ejectedPilots: z
       .array(

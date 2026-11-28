@@ -48,7 +48,7 @@ Bubble membership is computed **in Lua from the player unit**, not from the gene
 - Do not put the whole theatre in the `.miz` as late-activation groups.
 - File poll is the existing seam (DCC writes commands, script reads). A `Scripts/Hooks` TCP adapter is optional later; unsanitizing `socket` is a new persistence patch.
 - IADS/Skynet/GCI are baked at generate-miz. Dynamic SAM spawn does not auto-join Skynet.
-- AWACS stays in the `.miz`. The GCI van and the search radar that feeds it stay together for the whole sortie: the KRU only links compatible radars inside 250 km, and if the bubble removed them the generator plants three FPS-117 or 55G6 dishes beside the van. Picture calls for aggregated flights come from the campaign. Full note in `documentação/bolha-estilo-bms.md`.
+- AWACS stays in the `.miz`. The GCI van and the search radar that feeds it stay together for the whole sortie: the KRU only links compatible radars inside 250 km, and if the bubble removed them the generator plants three FPS-117 or 55G6 dishes beside the van. Picture calls for aggregated flights come from the campaign. Full note in `docs/community/bolha-estilo-bms.md`.
 
 ## Phases (do not skip)
 

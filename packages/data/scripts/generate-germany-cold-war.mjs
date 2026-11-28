@@ -1,7 +1,10 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 
-const exportPath = 'C:/Users/flame/Saved Games/DCS/Missions/dcc-germanycw-airbases.json'
+// The airbase export a DCS mission script writes; pass another path as the first argument.
+const exportPath =
+  process.argv[2] ?? path.join(os.homedir(), 'Saved Games/DCS/Missions/dcc-germanycw-airbases.json')
 const outDir = path.resolve('packages/data/src/theatres/germany-cold-war')
 
 const corridor = [

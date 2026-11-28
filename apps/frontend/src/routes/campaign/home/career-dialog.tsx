@@ -39,6 +39,7 @@ import {
   pickRearAirfield
 } from '@/logic/career/career'
 import { activeStore } from '@/stores/active'
+import { CareerAirframeUsage } from './career-airframe-usage'
 
 type Tab = 'hangar' | 'buy' | 'pilots' | 'armory' | 'ledger'
 
@@ -101,12 +102,13 @@ export function CareerDialog({
   const [armoryType, setArmoryType] = useState<string | null>(null)
   const aircraft = career ? getCareerAircraft(career.preferredAircraft) : undefined
 
-  if (!career || !aircraft) return null
+  // Mounted from the home screen and the takeoff button; skip the work below while closed.
+  if (!open || !career || !aircraft) return null
 
   const theatre = theatres.find(
     (entry) => entry.name === scenarios.find((s) => s.id === campaign.scenarioId)?.theatreName
   )
-  const rearAirfield = open && theatre ? pickRearAirfield(campaign, theatre) : undefined
+  const rearAirfield = theatre ? pickRearAirfield(campaign, theatre) : undefined
   const purchasable = getPurchasableAircraft(campaign)
   const hoursUntil = (time: Date | undefined) =>
     time
@@ -312,7 +314,7 @@ export function CareerDialog({
                           airframe.integrity < 0.7 ? 'text-synthwave-pink' : 'text-white/80'
                         )}
                       >
-                        {Math.round(airframe.integrity * 100)}%
+                        {(airframe.integrity * 100).toFixed(1)}%
                       </span>
                       <span className="text-xs uppercase text-white/45">
                         {airframe.status === 'flying'
@@ -365,6 +367,7 @@ export function CareerDialog({
                           Sell · {formatMoney(resale)}
                         </Button>
                       </div>
+                      <CareerAirframeUsage airframe={airframe} />
                     </div>
                   )
                 })

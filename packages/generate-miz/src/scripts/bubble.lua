@@ -9,7 +9,9 @@ DCC.bubble.spent = DCC.bubble.spent or {}
 local SPAWN_PER_PASS = 2
 local PERIOD_SECONDS = 3
 
-local function playerXZ()
+-- Every live player pulls the bubble, so a wingman far from the lead still gets the world around them.
+local function playerPoints()
+    local points = {}
     for _, side in ipairs({ coalition.side.BLUE, coalition.side.RED }) do
         local ok, players = pcall(coalition.getPlayers, side)
         if ok and type(players) == 'table' then
@@ -17,12 +19,13 @@ local function playerXZ()
                 if unit and unit:isExist() then
                     local point = unit:getPoint()
                     if point then
-                        return point.x, point.z
+                        points[#points + 1] = { x = point.x, z = point.z }
                     end
                 end
             end
         end
     end
+    return points
 end
 
 local function markReleasing(entry, releasing)
@@ -243,13 +246,22 @@ local function spawnStatic(entry)
     return false
 end
 
+local function registerBubbleIads(entry)
+    if not DCC_IADS then return end
+    if entry.kind == 'sam' and DCC_IADS.addBubbleSam then
+        DCC_IADS.addBubbleSam(entry)
+    elseif entry.iadsEwr and DCC_IADS.addBubbleEwr then
+        DCC_IADS.addBubbleEwr(entry)
+    end
+end
+
 local function spawn(entry)
     if entry.kind == 'static' then
         return spawnStatic(entry)
     end
     if groupAlive(entry.groupName) then
         DCC.bubble.active[entry.groupName] = true
-        if entry.kind == 'sam' and DCC_IADS and DCC_IADS.addBubbleSam then DCC_IADS.addBubbleSam(entry) end
+        registerBubbleIads(entry)
         return true
     end
     local units = {}
@@ -393,7 +405,7 @@ local function spawn(entry)
     local ok = pcall(coalition.addGroup, entry.countryId, category, groupData)
     if ok then
         DCC.bubble.active[entry.groupName] = true
-        if entry.kind == 'sam' and DCC_IADS and DCC_IADS.addBubbleSam then DCC_IADS.addBubbleSam(entry) end
+        registerBubbleIads(entry)
         if entry.kind == 'aircraft' then
             setFlightRules(entry)
         end
@@ -440,6 +452,7 @@ end
 
 local function release(entry)
     if entry.kind == 'sam' and DCC_IADS and DCC_IADS.removeBubbleSam then DCC_IADS.removeBubbleSam(entry) end
+    if entry.iadsEwr and DCC_IADS and DCC_IADS.removeBubbleEwr then DCC_IADS.removeBubbleEwr(entry) end
     if entry.kind == 'static' then
         markReleasing(entry, true)
         for _, unit in ipairs(entry.units or {}) do
@@ -469,6 +482,8 @@ local function release(entry)
 end
 
 local cachedCatalogue = nil
+-- The frontend rewrites the file every few seconds, usually unchanged; parse only new text.
+local cachedText = nil
 
 local function readLiveCatalogue()
     if type(config) ~= 'table' or type(config.bubble) ~= 'table' then
@@ -490,6 +505,9 @@ local function readLiveCatalogue()
     if type(text) ~= 'string' or text == '' then
         return nil
     end
+    if text == cachedText then
+        return cachedCatalogue
+    end
 
     local chunk = loadstring(text)
     if not chunk then
@@ -502,6 +520,7 @@ local function readLiveCatalogue()
     if data.missionId ~= config.missionId or (config.sortieId and data.sortieId ~= config.sortieId) then
         return nil
     end
+    cachedText = text
     return data.entries
 end
 
@@ -525,7 +544,7 @@ local function sideName(side)
     end
 end
 
-local function gciWatchers()
+local function scanGciWatchers()
     local watchers = {}
     if not coalition or not coalition.getGroups or not Group or not Group.Category then
         return watchers
@@ -550,7 +569,7 @@ local function gciWatchers()
                                     end)
                                     local name = sideName(side)
                                     if pointOk and point and name then
-                                        watchers[#watchers + 1] = { x = point.x, z = point.z, side = name }
+                                        watchers[#watchers + 1] = { unit = unit, x = point.x, z = point.z, side = name }
                                     end
                                 end
                             end
@@ -563,12 +582,44 @@ local function gciWatchers()
     return watchers
 end
 
+-- GCI vans do not move, so walking every ground unit each pass is wasted work. Rescan now and
+-- then for vans the bubble spawned; in between only drop the ones that died.
+local WATCHER_RESCAN_PASSES = 10
+local cachedWatchers = nil
+local passesSinceScan = 0
+
+local function gciWatchers()
+    passesSinceScan = passesSinceScan + 1
+    if not cachedWatchers or passesSinceScan >= WATCHER_RESCAN_PASSES then
+        cachedWatchers = scanGciWatchers()
+        passesSinceScan = 0
+        return cachedWatchers
+    end
+    local living = {}
+    for _, watcher in ipairs(cachedWatchers) do
+        local ok, exists = pcall(function()
+            return watcher.unit:isExist()
+        end)
+        if ok and exists then
+            living[#living + 1] = watcher
+        end
+    end
+    cachedWatchers = living
+    return living
+end
+
 -- The player pulls every catalogue entry. A GCI van pulls aircraft of the other side,
 -- at that entry's own enter and leave radii.
-local function bubbleDistance(entry, px, pz, ex, ey, watchers)
-    local dx = ex - px
-    local dy = ey - pz
-    local best = math.sqrt(dx * dx + dy * dy)
+local function bubbleDistance(entry, players, ex, ey, watchers)
+    local best = math.huge
+    for _, player in ipairs(players) do
+        local dx = ex - player.x
+        local dy = ey - player.z
+        local distance = math.sqrt(dx * dx + dy * dy)
+        if distance < best then
+            best = distance
+        end
+    end
     if entry.kind ~= 'aircraft' or (entry.side ~= 'blue' and entry.side ~= 'red') then
         return best
     end
@@ -590,8 +641,8 @@ local function pass()
     if type(entries) ~= 'table' then
         return
     end
-    local px, pz = playerXZ()
-    if not px then
+    local players = playerPoints()
+    if #players == 0 then
         return
     end
     local watchers = gciWatchers()
@@ -614,7 +665,7 @@ local function pass()
                     end
                 end
             end
-            local distance = bubbleDistance(entry, px, pz, ex, ey, watchers)
+            local distance = bubbleDistance(entry, players, ex, ey, watchers)
             if alive and distance > entry.leave then
                 local group = Group.getByName(entry.groupName)
                 -- A flight in a fight stays, but not forever: past twice the leave radius it goes.

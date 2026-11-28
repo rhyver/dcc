@@ -168,7 +168,7 @@ export const mig29FulcrumProfile: AircraftProfile = {
     { num: 7, label: 'R tip' }
   ],
   loadouts: [
-    stations('a2a-r27r', '2x R-27R, 4x R-73, tank', ['CAP', 'Escort', 'Intercept'], {
+    stations('a2a-r27r', 'Air patrol - Radar missiles', ['CAP', 'Escort', 'Intercept'], {
       1: R73,
       2: R73,
       3: R27R,
@@ -177,7 +177,7 @@ export const mig29FulcrumProfile: AircraftProfile = {
       6: R73,
       7: R73
     }),
-    stations('a2a-r27er', '2x R-27ER, 4x R-73, tank', ['CAP', 'Escort', 'Intercept'], {
+    stations('a2a-r27er', 'Air patrol - Extended-range missiles', ['CAP', 'Escort', 'Intercept'], {
       1: R73,
       2: R73,
       3: R27ER,
@@ -186,7 +186,7 @@ export const mig29FulcrumProfile: AircraftProfile = {
       6: R73,
       7: R73
     }),
-    stations('a2a-r27t', '2x R-27T, 4x R-73, tank', ['Fighter Sweep'], {
+    stations('a2a-r27t', 'Fighter sweep - Infrared missiles', ['Fighter Sweep'], {
       1: R73,
       2: R73,
       3: R27T,
@@ -195,7 +195,7 @@ export const mig29FulcrumProfile: AircraftProfile = {
       6: R73,
       7: R73
     }),
-    stations('cas-s8', '4x S-8 pods, 2x R-73, tank', ['CAS'], {
+    stations('cas-s8', 'Close support - Rockets', ['CAS'], {
       1: R73,
       2: S8OFP,
       3: S8OFP,
@@ -204,7 +204,7 @@ export const mig29FulcrumProfile: AircraftProfile = {
       6: S8OFP,
       7: R73
     }),
-    stations('attack-fab500', '4x FAB-500, 2x R-73, tank', ['Pinpoint Strike', 'Ground Attack'], {
+    stations('attack-fab500', 'Heavy bomb attack', ['Pinpoint Strike', 'Ground Attack'], {
       1: R73,
       2: FAB500,
       3: FAB500,
@@ -213,7 +213,7 @@ export const mig29FulcrumProfile: AircraftProfile = {
       6: FAB500,
       7: R73
     }),
-    stations('runway-betab', '4x BetAB-500, 2x R-73, tank', ['Runway Attack'], {
+    stations('runway-betab', 'Runway strike - Penetrator bombs', ['Runway Attack'], {
       1: R73,
       2: BETAB500,
       3: BETAB500,
@@ -222,7 +222,7 @@ export const mig29FulcrumProfile: AircraftProfile = {
       6: BETAB500,
       7: R73
     }),
-    stations('antiship-s24', '4x S-24B, 2x R-73, tank', ['Antiship Strike'], {
+    stations('antiship-s24', 'Anti-shipping - Rockets', ['Antiship Strike'], {
       1: R73,
       2: S24B,
       3: S24B,

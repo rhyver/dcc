@@ -15,9 +15,19 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { orpc } from '@/lib/orpc'
-import { ArrowLeft, Flag, Plane, PlaneTakeoff, Target, type LucideIcon } from 'lucide-react'
+import {
+  ArrowLeft,
+  Flag,
+  Plane,
+  PlaneTakeoff,
+  Target,
+  Warehouse,
+  type LucideIcon
+} from 'lucide-react'
+import { getCareerAircraft } from '@dcc/data'
 
 const AUTOSAVE_INTERVAL_MS = 1_000
+type Career = NonNullable<ReturnType<typeof activeStore.getSnapshot>['context']['career']>
 
 export function CampaignLayout() {
   useTick()
@@ -26,6 +36,7 @@ export function CampaignLayout() {
   const timeMultiplier = useSelector(activeStore, (state) => state.context.timeMultiplier)
   const scenarioId = useSelector(activeStore, (state) => state.context.scenarioId)
   const campaignGoal = useSelector(activeStore, (state) => state.context.goal)
+  const career = useSelector(activeStore, (state) => state.context.career)
   const autosaveInFlightRef = useRef(false)
   const pendingAutosaveRef = useRef(false)
   const [showWelcomeDialog, setShowWelcomeDialog] = useState(
@@ -143,6 +154,7 @@ export function CampaignLayout() {
         scenarioId={scenarioId}
         briefing={scenarioBriefing}
         goalObjectiveIds={scenarioGoal?.objectiveIds}
+        career={career}
       />
     </div>
   )
@@ -153,16 +165,24 @@ function WelcomeCampaignDialog({
   onStart,
   scenarioId,
   briefing,
-  goalObjectiveIds
+  goalObjectiveIds,
+  career
 }: {
   open: boolean
   onStart: () => void
   scenarioId?: string
   briefing?: string
   goalObjectiveIds?: string[]
+  career?: Career
 }) {
   const [selectedActionId, setSelectedActionId] = useState<string | null>(null)
-  const selectedAction = welcomeActions.find((action) => action.id === selectedActionId)
+  const actions = career ? careerWelcomeActions : welcomeActions
+  const selectedAction = actions.find((action) => action.id === selectedActionId)
+  const startingAirframe = career?.airframes.find((airframe) => airframe.status !== 'destroyed')
+  const startingAircraftName = startingAirframe?.aircraftName ?? career?.preferredAircraft
+  const startingAircraft = startingAircraftName
+    ? getCareerAircraft(startingAircraftName)
+    : undefined
   const SelectedActionIcon = selectedAction?.icon
   const briefingParagraphs = briefing
     ?.split(/\n{2,}/)
@@ -173,21 +193,22 @@ function WelcomeCampaignDialog({
     <Dialog open={open}>
       <DialogContent
         showCloseButton={false}
-        className="app-no-drag grid max-h-[min(90vh,760px)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden overflow-y-hidden border-synthwave-cyan/35 bg-synthwave-dark/95 p-0 text-synthwave-light shadow-[0_0_55px_rgba(232,183,48,0.18)] backdrop-blur sm:max-w-2xl"
+        className="app-no-drag grid max-h-[min(90vh,760px)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden overflow-y-hidden border-synthwave-cyan/35 bg-synthwave-dark/95 p-0 text-synthwave-light shadow-[0_0_55px_color-mix(in_srgb,var(--synthwave-cyan)_18%,transparent)] backdrop-blur sm:max-w-2xl"
       >
         <div className="relative border-b border-synthwave-pink/25 px-6 py-5">
           <div className="absolute inset-0 bg-linear-to-r from-synthwave-purple/18 via-synthwave-pink/10 to-synthwave-cyan/12" />
           <DialogHeader className="relative gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-md border border-synthwave-cyan/40 bg-synthwave-cyan/10 text-synthwave-cyan shadow-[0_0_22px_rgba(232,183,48,0.22)]">
+            <div className="flex h-11 w-11 items-center justify-center rounded-md border border-synthwave-cyan/40 bg-synthwave-cyan/10 text-synthwave-cyan shadow-[0_0_22px_color-mix(in_srgb,var(--synthwave-cyan)_22%,transparent)]">
               <PlaneTakeoff className="h-5 w-5" />
             </div>
             <div>
               <DialogTitle className="retro-font text-2xl tracking-wide text-white">
-                Campaign initialized
+                {career ? 'Your career begins' : 'Campaign initialized'}
               </DialogTitle>
               <DialogDescription className="mt-2 max-w-xl text-sm leading-6 text-synthwave-light/75">
-                Your campaign is ready. Select a flight group in the sidebar, press Takeoff, and fly
-                the generated mission in DCS.
+                {career
+                  ? 'Your aircraft, your budget, your sorties. Open Hangar to manage your aircraft and stores, then use Ops to prepare your first mission.'
+                  : 'Your campaign is ready. Select a flight group in the sidebar, press Takeoff, and fly the generated mission in DCS.'}
               </DialogDescription>
             </div>
           </DialogHeader>
@@ -221,6 +242,37 @@ function WelcomeCampaignDialog({
               </section>
             ) : (
               <>
+                {career ? (
+                  <section aria-label="Career starting resources" className="space-y-3">
+                    <dl className="grid gap-3 sm:grid-cols-3">
+                      {[
+                        [
+                          'Aircraft',
+                          startingAircraft?.displayName ?? startingAircraftName ?? 'None'
+                        ],
+                        ['Home base', startingAirframe?.location ?? 'No aircraft based'],
+                        ['Funds', `${Math.round(career.money).toLocaleString()} cr`]
+                      ].map(([label, value]) => (
+                        <div
+                          key={label}
+                          className="rounded-md border border-synthwave-cyan/20 bg-synthwave-cyan/5 p-3"
+                        >
+                          <dt className="text-xs uppercase tracking-wide text-synthwave-cyan">
+                            {label}
+                          </dt>
+                          <dd className="mt-2 text-sm font-semibold text-white">{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <p className="text-xs leading-5 text-synthwave-light/65">
+                      {career.acquisitionRule === 'arcade'
+                        ? 'Arcade: you can buy aircraft from either side.'
+                        : 'Fidelity: you can buy aircraft from your coalition.'}{' '}
+                      Weapons come from your own stock. Additional wingmen need both an owned
+                      aircraft and a hired pilot.
+                    </p>
+                  </section>
+                ) : null}
                 {briefingParagraphs && briefingParagraphs.length > 0 ? (
                   <section className="space-y-3">
                     <h3 className="retro-font text-xs uppercase tracking-wide text-synthwave-cyan">
@@ -276,7 +328,7 @@ function WelcomeCampaignDialog({
                   <section>
                     <div className="mb-3 flex items-center justify-between gap-3">
                       <h3 className="retro-font text-xs uppercase tracking-wide text-synthwave-cyan">
-                        Campaign Goal
+                        {career ? 'Coalition Goal' : 'Campaign Goal'}
                       </h3>
                       <span className="text-xs text-synthwave-light/55">
                         {goalObjectiveIds.length} Objectives
@@ -299,7 +351,7 @@ function WelcomeCampaignDialog({
             )}
 
             <div className="grid gap-3 sm:grid-cols-3">
-              {welcomeActions.map((action) => (
+              {actions.map((action) => (
                 <WelcomeStep
                   key={action.id}
                   icon={action.icon}
@@ -322,7 +374,7 @@ function WelcomeCampaignDialog({
               onStart()
             }}
           >
-            Start
+            {career ? 'Start career' : 'Start'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -348,14 +400,46 @@ const falklandsCampaignPhases = [
   }
 ] as const
 
-const welcomeActions: {
+type WelcomeAction = {
   id: string
   icon: LucideIcon
   title: string
   text: string
   detailTitle: string
   detail: string
-}[] = [
+}
+
+const careerWelcomeActions: WelcomeAction[] = [
+  {
+    id: 'career-hangar',
+    icon: Warehouse,
+    title: 'Check your hangar',
+    text: 'Manage aircraft, pilots, and weapon stores.',
+    detailTitle: 'Keep your aircraft ready and your stores supplied',
+    detail:
+      'Open Hangar at the top of the map. Check your aircraft condition and base, buy or repair airframes, hire pilots, and replenish weapons in the Armory. The Ledger tracks your income and expenses. You start with an aircraft and weapon stock; wingmen are optional.'
+  },
+  {
+    id: 'career-ops',
+    icon: Plane,
+    title: 'Prepare in Ops',
+    text: 'Choose your aircraft, mission, and loadout.',
+    detailTitle: 'Plan and crew your first sortie',
+    detail:
+      'Open Ops at the top of the map. Choose a ready aircraft and a mission from its base, then select a loadout your stores can supply. You can create your own mission or crew a generated one. Add wingmen if you own spare aircraft and have available hired pilots, then press Crew and arm. Use Takeoff when ready to export the mission for DCS.'
+  },
+  {
+    id: 'career-debrief',
+    icon: PlaneTakeoff,
+    title: 'Fly and debrief',
+    text: 'Bring your aircraft home and settle the sortie.',
+    detailTitle: 'Return safely, import results, and build your career',
+    detail:
+      'Fly the exported mission in DCS and submit the DCS state file from the Mission view. The debrief settles career income, aircraft damage and losses, and weapon usage. Review your funds and aircraft in Hangar before the next sortie; repairs, replacements, and stores draw on your budget.'
+  }
+]
+
+const welcomeActions: WelcomeAction[] = [
   {
     id: 'select-flight',
     icon: Plane,
@@ -403,7 +487,7 @@ function WelcomeStep({
       type="button"
       className={`rounded-md border p-4 text-left transition-all focus-visible:ring-2 focus-visible:ring-synthwave-cyan focus-visible:outline-none ${
         selected
-          ? 'border-synthwave-cyan/55 bg-synthwave-cyan/[0.09] shadow-[0_0_22px_rgba(232,183,48,0.14)]'
+          ? 'border-synthwave-cyan/55 bg-synthwave-cyan/[0.09] shadow-[0_0_22px_color-mix(in_srgb,var(--synthwave-cyan)_14%,transparent)]'
           : 'border-synthwave-purple/25 bg-white/[0.04] hover:border-synthwave-pink/40 hover:bg-synthwave-pink/[0.06]'
       }`}
       aria-pressed={selected}

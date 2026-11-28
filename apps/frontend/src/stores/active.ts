@@ -1,4 +1,5 @@
-import { setCampaignSupplyMode } from '@/logic/systems/update-supply'
+import { migrateLegacyFogOfWar } from '@/logic/systems/intel'
+import { migrateLegacySupplyMode, setCampaignSupplyMode } from '@/logic/systems/update-supply'
 import { schemas } from '@dcc/contracts'
 import {
   ensurePersistentGciEwrs,
@@ -441,6 +442,8 @@ function migrateLoadedCampaign(campaign: Campaign): Campaign {
   return produce(campaign, (draft) => {
     releaseBareCareerSlots(draft)
     migrateLegacyFalklandsNavalStarts(draft)
+    migrateLegacySupplyMode(draft)
+    migrateLegacyFogOfWar(draft)
     ensureSupercarriersForFlightGroups(draft, (aircraftName) =>
       Object.values(aircraftDefinitions).find((aircraft) => aircraft.name === aircraftName)
     )

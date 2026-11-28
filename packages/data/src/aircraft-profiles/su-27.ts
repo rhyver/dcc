@@ -166,7 +166,7 @@ export const su27Profile: AircraftProfile = {
     { num: 10, label: 'R tip' }
   ],
   loadouts: [
-    stations('a2a-r27er', '6x R-27ER, 2x R-73, ECM', ['CAP', 'Escort', 'Intercept'], {
+    stations('a2a-r27er', 'Air patrol - Extended-range missiles', ['CAP', 'Escort', 'Intercept'], {
       1: ECM_LEFT,
       2: R73,
       3: R27ER,
@@ -178,7 +178,7 @@ export const su27Profile: AircraftProfile = {
       9: R73,
       10: ECM_RIGHT
     }),
-    stations('a2a-r27r', '4x R-27R, 2x R-27T, 4x R-73', ['CAP', 'Escort', 'Intercept'], {
+    stations('a2a-r27r', 'Air patrol - Radar missiles', ['CAP', 'Escort', 'Intercept'], {
       1: R73,
       2: R73,
       3: R27T,
@@ -190,7 +190,7 @@ export const su27Profile: AircraftProfile = {
       9: R73,
       10: R73
     }),
-    stations('a2a-mix', '4x R-27ER, 2x R-27ET, 4x R-73', ['Fighter Sweep'], {
+    stations('a2a-mix', 'Air patrol - Mixed missiles', ['Fighter Sweep'], {
       1: R73,
       2: R73,
       3: R27ET,
@@ -202,7 +202,7 @@ export const su27Profile: AircraftProfile = {
       9: R73,
       10: R73
     }),
-    stations('cas-s8', '2x S-8KOM twin pods, 2x FAB-500, 2x FAB-250, 4x R-73', ['CAS'], {
+    stations('cas-s8', 'Close support - Rockets', ['CAS'], {
       1: R73,
       2: R73,
       3: S8KOM_TWIN,
@@ -214,7 +214,7 @@ export const su27Profile: AircraftProfile = {
       9: R73,
       10: R73
     }),
-    stations('attack-fab500', '6x FAB-500, 2x R-73, ECM', ['Pinpoint Strike', 'Ground Attack'], {
+    stations('attack-fab500', 'Heavy bomb attack', ['Pinpoint Strike', 'Ground Attack'], {
       1: ECM_LEFT,
       2: R73,
       3: FAB500,
@@ -226,7 +226,7 @@ export const su27Profile: AircraftProfile = {
       9: R73,
       10: ECM_RIGHT
     }),
-    stations('runway-betab', '6x BetAB-500ShP, 2x R-73, ECM', ['Runway Attack'], {
+    stations('runway-betab', 'Runway strike - Penetrator bombs', ['Runway Attack'], {
       1: ECM_LEFT,
       2: R73,
       3: BETAB500SHP,

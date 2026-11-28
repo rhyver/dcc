@@ -110,11 +110,7 @@ function dcsCoalition(value: string | number | undefined) {
 }
 
 /** What the player's own aircraft destroyed, by category, and how the sortie ended for them. */
-export function scoreClientSortie(params: {
-  group: FlightGroup
-  missionState: MissionState
-  playerColor: 'red' | 'blue'
-}) {
+export function scoreClientSortie(params: { group: FlightGroup; missionState: MissionState }) {
   const { group, missionState } = params
   const index = Math.max(
     0,
@@ -127,7 +123,8 @@ export function scoreClientSortie(params: {
 
   for (const unit of missionState.lostUnits ?? []) {
     if (unit.name === unitName || unit.killerUnitName !== unitName) continue
-    if (dcsCoalition(unit.coalition) === params.playerColor) {
+    // The player's coalition is always blue in the generated mission, whichever side they chose.
+    if (dcsCoalition(unit.coalition) === 'blue') {
       kills.friendly += 1
       points += POINTS.friendly
       continue
@@ -187,12 +184,11 @@ export function recordLogbookSorties(
   if (sorties.length === 0) return []
   const book = (draft.logbook ??= emptyLogbook())
   const side = logbookSide(draft)
-  const playerColor = (draft.playerSide ?? 'blue') === 'red' ? 'red' : 'blue'
   const rankBefore = rankFor(book.points, side).index
   const lines: string[] = []
 
   for (const { group, rating } of sorties) {
-    const score = scoreClientSortie({ group, missionState, playerColor })
+    const score = scoreClientSortie({ group, missionState })
     const points = score.points + (rating.rating - 3) * 5 + 5
     book.points = Math.max(0, book.points + points)
     book.missions += 1

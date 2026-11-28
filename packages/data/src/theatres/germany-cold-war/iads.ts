@@ -83,6 +83,14 @@ export function germanyIadsSamGroupName(
   return hasSkynetPrefix ? `PLAYER-${site.id}` : site.id
 }
 
+/** Parked aircraft leave with their original side when a field is captured. */
+export function germanyIadsSiteFieldedBy(
+  site: Pick<GermanyIadsSite, 'kind' | 'coalition'>,
+  coalition: GermanyIadsSite['coalition']
+) {
+  return site.kind !== 'airbase' || site.coalition === coalition
+}
+
 export function isGermanyIadsSamDestroyed(
   site: Pick<GermanyIadsSite, 'id' | 'kind' | 'units'>,
   deadUnits: Readonly<Record<string, readonly string[]>> | undefined

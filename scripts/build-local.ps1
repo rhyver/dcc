@@ -18,8 +18,8 @@ $running = @(
     Where-Object { $_.ExecutablePath -like "$unpacked\*" }
 )
 if ($running.Count -gt 0) {
-  Write-Host 'Feche o DCC antes de recompilar (o build precisa substituir os arquivos).' -ForegroundColor Yellow
-  Read-Host 'Pressione Enter para sair'
+  Write-Host 'Close DCC before rebuilding (the build has to replace its files).' -ForegroundColor Yellow
+  Read-Host 'Press Enter to exit'
   exit 1
 }
 
@@ -28,8 +28,8 @@ function Invoke-Step([string]$label, [scriptblock]$step) {
   Write-Host "==> $label" -ForegroundColor DarkYellow
   & $step
   if ($LASTEXITCODE -ne 0) {
-    Write-Host "Falhou: $label (codigo $LASTEXITCODE)" -ForegroundColor Red
-    Read-Host 'Pressione Enter para sair'
+    Write-Host "Failed: $label (exit code $LASTEXITCODE)" -ForegroundColor Red
+    Read-Host 'Press Enter to exit'
     exit $LASTEXITCODE
   }
 }
@@ -37,8 +37,8 @@ function Invoke-Step([string]$label, [scriptblock]$step) {
 $started = Get-Date
 # Read-only cache: each frontend build carries the offline maps (~1.2 GB); caching every build
 # filled .turbo/cache with gigabytes that a local rebuild never reuses.
-Invoke-Step 'Compilando frontend, document e core' { bunx turbo run build --cache=local:r,remote:r }
-Invoke-Step 'Empacotando executavel' {
+Invoke-Step 'Building frontend, document and core' { bunx turbo run build --cache=local:r,remote:r }
+Invoke-Step 'Packaging the executable' {
   Push-Location (Join-Path $root 'apps\core')
   try { bun run build:unpack } finally { Pop-Location }
 }
@@ -48,7 +48,7 @@ if (Test-Path $updateFeed) { Remove-Item $updateFeed -Force }
 
 $elapsed = [int]((Get-Date) - $started).TotalSeconds
 Write-Host ''
-Write-Host "Pronto em ${elapsed}s: $exe" -ForegroundColor Green
+Write-Host "Done in ${elapsed}s: $exe" -ForegroundColor Green
 
 if (-not $NoLaunch) {
   Start-Process -FilePath $exe -WorkingDirectory $unpacked

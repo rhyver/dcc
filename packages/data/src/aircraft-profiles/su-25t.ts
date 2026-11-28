@@ -231,7 +231,7 @@ export const su25tProfile: AircraftProfile = {
     { num: 11, label: 'R rail' }
   ],
   loadouts: [
-    stations('sead-kh58', '2x Kh-58U, 4x Kh-25MPU, 2x R-73, Fantasmagoria, ECM', ['SEAD', 'DEAD'], {
+    stations('sead-kh58', 'SAM suppression - Anti-radiation missiles', ['SEAD', 'DEAD'], {
       1: ECM_LEFT,
       2: R73,
       3: KH25MPU,
@@ -244,25 +244,20 @@ export const su25tProfile: AircraftProfile = {
       10: R73,
       11: ECM_RIGHT
     }),
-    stations(
-      'strike-kh29l',
-      '2x Kh-29L, 4x Kh-25ML, 2x R-73, Mercury, ECM',
-      ['Pinpoint Strike', 'DEAD'],
-      {
-        1: ECM_LEFT,
-        2: R73,
-        3: KH25ML,
-        4: KH25ML,
-        5: KH29L,
-        6: MERCURY,
-        7: KH29L,
-        8: KH25ML,
-        9: KH25ML,
-        10: R73,
-        11: ECM_RIGHT
-      }
-    ),
-    stations('cas-vikhr', '16x Vikhr-M, 2x S-8KOM pods, 2x tanks, 2x R-73, Mercury, ECM', ['CAS'], {
+    stations('strike-kh29l', 'Laser-guided missile strike', ['Pinpoint Strike', 'DEAD'], {
+      1: ECM_LEFT,
+      2: R73,
+      3: KH25ML,
+      4: KH25ML,
+      5: KH29L,
+      6: MERCURY,
+      7: KH29L,
+      8: KH25ML,
+      9: KH25ML,
+      10: R73,
+      11: ECM_RIGHT
+    }),
+    stations('cas-vikhr', 'Anti-armor - Vikhr', ['CAS'], {
       1: ECM_LEFT,
       2: R73,
       3: S8KOM,
@@ -275,7 +270,7 @@ export const su25tProfile: AircraftProfile = {
       10: R73,
       11: ECM_RIGHT
     }),
-    stations('attack-fab500', '6x FAB-500, 2x tanks, 2x R-60M', ['Ground Attack'], {
+    stations('attack-fab500', 'Heavy bomb attack', ['Ground Attack'], {
       1: R60M,
       2: FAB500,
       3: FAB500,
@@ -287,7 +282,7 @@ export const su25tProfile: AircraftProfile = {
       10: FAB500,
       11: R60M
     }),
-    stations('runway-betab', '8x BetAB-500ShP, 2x R-60M', ['Runway Attack'], {
+    stations('runway-betab', 'Runway strike - Penetrator bombs', ['Runway Attack'], {
       1: R60M,
       2: BETAB500SHP,
       3: BETAB500SHP,

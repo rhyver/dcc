@@ -34,7 +34,8 @@ function state(lostUnits: Array<Record<string, unknown>>): MissionState {
   return { lostUnits } as unknown as MissionState
 }
 
-const kill = (name: string, categoryName: string, coalition = 'blue', killer = 'Uzi-1-1') => ({
+// A red-side campaign still flies as DCS blue; the enemy is DCS red.
+const kill = (name: string, categoryName: string, coalition = 'red', killer = 'Uzi-1-1') => ({
   name,
   categoryName,
   coalition,
@@ -57,8 +58,8 @@ describe('logbook', () => {
           kill('Eagle-1-2', 'plane'),
           kill('Eagle-1-3', 'plane'),
           kill('Tank-1', 'vehicle'),
-          kill('Eagle-2-1', 'plane', 'blue', 'Uzi-1-2'),
-          kill('Fulcrum-3-1', 'plane', 'red')
+          kill('Eagle-2-1', 'plane', 'red', 'Uzi-1-2'),
+          kill('Fulcrum-3-1', 'plane', 'blue')
         ])
       )
     })
@@ -76,7 +77,7 @@ describe('logbook', () => {
       recordLogbookSorties(
         draft,
         [{ group, rating: rating(2) }],
-        state([{ name: 'Uzi-1-1', categoryName: 'plane', coalition: 'red', pilotEjected: true }])
+        state([{ name: 'Uzi-1-1', categoryName: 'plane', coalition: 'blue', pilotEjected: true }])
       )
     })
     expect(next.logbook?.ejections).toBe(1)

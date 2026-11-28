@@ -1,4 +1,5 @@
 import { schemas } from '@dcc/contracts'
+import { getGermanyIadsSites } from '@dcc/data'
 import { describe, expect, test } from 'vitest'
 import * as z from 'zod'
 
@@ -218,7 +219,7 @@ describe('buildBubbleCatalogue', () => {
     expect(sam?.enter).toBe(100_000)
   })
 
-  test('keeps Germany EWR and command posts out of the catalogue and lists parked aircraft and support trucks', () => {
+  test('lists nonresident Germany radars, parked aircraft and support trucks', () => {
     const entries = buildBubbleCatalogue(campaign(), {
       ...theatre,
       name: 'Cold War Germany'
@@ -231,11 +232,28 @@ describe('buildBubbleCatalogue', () => {
     expect(parked?.units[0]?.category).toBe('Planes')
     expect(entries.find((entry) => entry.id === 'EWR-1')).toMatchObject({
       kind: 'ground',
+      iadsEwr: true,
       enter: 150_000,
       leave: 180_000
     })
     expect(entries.some((entry) => entry.id.includes('Command Center'))).toBe(false)
     expect(entries.some((entry) => entry.kind === 'sam' && entry.id.startsWith('SAM-'))).toBe(true)
+  })
+
+  test('leaves parked Germany aircraft out of the bubble when their airfield is captured', () => {
+    const drafted = campaign()
+    drafted.era = 'Late CW'
+    const parked = getGermanyIadsSites('Late CW').find((site) => site.id === 'Static A-10A-1')!
+    const field = {
+      ...theatre,
+      name: 'Cold War Germany',
+      objectives: [{ name: 'Mendig', type: 'Frontline' as const, position: parked }]
+    }
+    drafted.coalitions.player.objectiveIds = ['Mendig']
+    expect(buildBubbleCatalogue(drafted, field).some((entry) => entry.id === parked.id)).toBe(true)
+    drafted.coalitions.player.objectiveIds = []
+    drafted.coalitions.opponent.objectiveIds = ['Mendig']
+    expect(buildBubbleCatalogue(drafted, field).some((entry) => entry.id === parked.id)).toBe(false)
   })
 
   test('leaves a destroyed Germany search radar out of the catalogue', () => {
@@ -419,6 +437,32 @@ describe('buildBubbleCatalogue', () => {
     })
   })
 
+  test('waits for a carrier flight to launch instead of parking it on a missing airbase', () => {
+    const drafted = campaign()
+    const soon = new Date(time.getTime() + 5 * 60 * 1000)
+    drafted.coalitions.opponent.flightGroups = [
+      {
+        id: 'deck-cap',
+        task: 'CAP',
+        position: { x: 1_000, y: 0 },
+        homeBase: 'carrier-group',
+        callsign: 'deck-cap',
+        aircrafts: [{ id: 'deck-jet', unitName: 'deck-1', aircraftName: 'F-4E', client: false }],
+        flightplan: {
+          id: 'deck-plan',
+          startTime: soon,
+          waypoints: [
+            { name: 'CAP', position: { x: 80_000, y: 0 }, altitude: 8000, speed: 220, type: 'Task' }
+          ]
+        }
+      }
+    ]
+
+    const ids = buildBubbleCatalogue(drafted, theatre).map((entry) => entry.id)
+
+    expect(ids).not.toContain('deck-cap')
+  })
+
   test('lists a ship and keeps the carrier a flight launches from', () => {
     const drafted = campaign()
     const playerFlight = drafted.coalitions.player.flightGroups[0]
@@ -559,6 +603,38 @@ describe('buildBubbleCatalogue', () => {
       ]
     })
     expect(convoy?.units).toHaveLength(2)
+  })
+
+  test('lists a supply airlift as a transport aircraft', () => {
+    const drafted = campaign()
+    drafted.coalitions.opponent.supplyConvoys = [
+      {
+        id: 'lift',
+        kind: 'airlift',
+        routeId: 'route',
+        from: 'hub',
+        to: 'node',
+        path: [
+          { x: 180_000, y: 0 },
+          { x: 400_000, y: 0 }
+        ],
+        nextPoint: 1,
+        position: { x: 180_000, y: 0 },
+        cargo: { supply: 1, fuel: 0, munitions: 0, repair: 0 },
+        vehicles: 1,
+        departedAt: time
+      }
+    ]
+
+    const airlift = buildBubbleCatalogue(drafted, theatre).find((entry) => entry.id === 'lift')
+
+    expect(airlift).toMatchObject({
+      kind: 'aircraft',
+      groupName: 'DCC-CNV-opponent-lift',
+      category: 'airplane',
+      task: 'Transport'
+    })
+    expect(['C-130', 'An-26B']).toContain(airlift?.units[0]?.type)
   })
 
   test('keeps a flight target in the mission instead of the bubble', () => {

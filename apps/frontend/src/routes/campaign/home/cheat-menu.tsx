@@ -5,6 +5,7 @@ import { Popover } from 'radix-ui'
 
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { isFogOfWarEnabled } from '@/logic/systems/intel'
 import { activeStore } from '@/stores/active'
 
 type CheatKey =
@@ -55,10 +56,7 @@ export function CheatMenu() {
   const [open, setOpen] = useState(false)
   const cheats = useSelector(activeStore, (state) => state.context.campaignParams?.dcsCheats)
   const labels = cheats?.labels ?? 'none'
-  const revealEnemy = useSelector(
-    activeStore,
-    (state) => state.context.campaignParams?.fogOfWar === false
-  )
+  const revealEnemy = useSelector(activeStore, (state) => !isFogOfWarEnabled(state.context))
   const armed =
     cheats?.unlimitedWeapons === true ||
     cheats?.unlimitedFuel === true ||

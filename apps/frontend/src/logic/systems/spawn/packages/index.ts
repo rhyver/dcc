@@ -12,7 +12,6 @@ import {
 import { resolveSpawnContext } from './common'
 import { spawnCsar } from './csar'
 import { spawnCasevac, spawnTroopExtraction } from './recovery'
-import { spawnAntiShip } from './antiship'
 
 export function spawnPackages(
   draft: z.infer<typeof schemas.campaign.campaign>,
@@ -24,7 +23,6 @@ export function spawnPackages(
   spawnCsar(draft, coalition)
   spawnTroopExtraction(draft, coalition)
   spawnCasevac(draft, coalition)
-  spawnAntiShip(draft, coalition)
   const generation = campaignIadsEra(draft)
   const tempo = draft.operationProfile?.tempo ?? 'standard'
   const tempoPolicy: Partial<AtoPlannerPolicy> =

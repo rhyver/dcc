@@ -5,6 +5,7 @@ import {
   missionGenerator as missionGeneratorContract,
   modAircraft as modAircraftContract
 } from './contract'
+export { createCampaignInput } from './contract'
 import { dcs as dcsSchemas } from './dcs'
 import * as missionGeneratorSchemas from './mission-generator/schemas'
 import * as otherSchemas from './schemas'

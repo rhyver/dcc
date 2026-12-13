@@ -163,6 +163,29 @@ function cargoInTransitTo(draft: Campaign, coalition: Coalition, nodeId: string)
     .reduce((sum, convoy) => sum + convoy.cargo.supply, 0)
 }
 
+function hashRouteId(id: string) {
+  let hash = 0
+  for (let index = 0; index < id.length; index += 1) {
+    hash = (hash * 31 + id.charCodeAt(index)) >>> 0
+  }
+  return hash
+}
+
+/**
+ * Each route leaves at its own fixed point in the dispatch cycle. Restarting a route's timer at each
+ * departure kept every route of a hub in step from the campaign start, so a hub sent all its
+ * convoys and supply lifts in one wave every three hours.
+ * The next departure is the route's slot at least half a cycle away, so a route that just left
+ * does not leave again minutes later on its way into its slot.
+ */
+export function nextDispatchSlot(routeId: string, now: Date) {
+  const interval = CONVOY_DISPATCH_INTERVAL_HOURS * HOUR_MS
+  const phase = hashRouteId(routeId) % interval
+  const earliest = now.getTime() + interval / 2
+  const elapsed = (((earliest - phase) % interval) + interval) % interval
+  return new Date(elapsed === 0 ? earliest : earliest + interval - elapsed)
+}
+
 /**
  * Loads a convoy at the hub for this route when one is due. The cargo leaves the hub at once and
  * reaches the destination only if the convoy arrives.
@@ -186,7 +209,7 @@ export function dispatchConvoy(params: {
   if (convoys.filter((convoy) => convoy.routeId === route.id).length >= MAX_CONVOYS_PER_ROUTE) {
     return null
   }
-  route.nextDispatchAt = new Date(draft.time.getTime() + CONVOY_DISPATCH_INTERVAL_HOURS * HOUR_MS)
+  route.nextDispatchAt = nextDispatchSlot(route.id, draft.time)
 
   const kind: SupplyConvoy['kind'] =
     params.overWater === true

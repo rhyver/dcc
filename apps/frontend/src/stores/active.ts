@@ -4,8 +4,8 @@ import { schemas } from '@dcc/contracts'
 import {
   ensurePersistentGciEwrs,
   ensurePersistentIadsEwrs,
-  ensureSupercarrierForAircraft,
-  ensureSupercarriersForFlightGroups,
+  ensureCatapultCarrierForAircraft,
+  ensureCatapultCarriersForFlightGroups,
   migrateFalklandsSanCarlosFarp,
   migrateLegacyFalklandsNavalStarts
 } from '@dcc/campaign'
@@ -445,7 +445,7 @@ function migrateLoadedCampaign(campaign: Campaign): Campaign {
     migrateLegacyFalklandsNavalStarts(draft)
     migrateLegacySupplyMode(draft)
     migrateLegacyFogOfWar(draft)
-    ensureSupercarriersForFlightGroups(draft, (aircraftName) =>
+    ensureCatapultCarriersForFlightGroups(draft, (aircraftName) =>
       getAircraftDefinitions().find((aircraft) => aircraft.name === aircraftName)
     )
     const scenario = scenarios.find((entry) => entry.id === draft.scenarioId)
@@ -1032,7 +1032,7 @@ export const activeStore = createStore({
             (aircraft) => aircraft.name === parsedAircraftType.data
           )
           if (coalition.key === 'player' && aircraftDefinition) {
-            ensureSupercarrierForAircraft(draft, coalition.key, aircraftDefinition)
+            ensureCatapultCarrierForAircraft(draft, coalition.key, aircraftDefinition)
           }
 
           break

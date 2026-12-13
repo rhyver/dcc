@@ -95,8 +95,8 @@ function buildCampaign(
   const defaults = getScenarioCampaignDefaults(scenario)
   const playerTemplate = getTemplate(defaults.playerFactionId)
   const opponentTemplate = getTemplate(defaults.opponentFactionId)
-  // Mirrors create-campaign: every objective goes to the nearest side; carrier stations and
-  // deferred objectives stay out.
+  // Mirrors create-campaign: every objective goes to the side with the nearest start town or
+  // airbase; carrier stations and deferred objectives stay out.
   const excluded = new Set([
     ...COALITIONS.flatMap((coalition) => scenario.start[coalition].carrierObjectiveId ?? []),
     ...(scenario.deferredObjectiveIds ?? [])
@@ -108,6 +108,15 @@ function buildCampaign(
   const assigned = assignObjectivesToCoalitions({
     objectives: theatre.objectives.filter((objective) => !excluded.has(objective.name)),
     start: { player: startWithout('player'), opponent: startWithout('opponent') },
+    airdromePositions: Object.fromEntries(
+      COALITIONS.map((coalition) => [
+        coalition,
+        scenario.start[coalition].airdromeNames.flatMap((name) => {
+          const airdrome = theatre.airdromeDetails[name]
+          return airdrome ? [{ x: airdrome.x, y: airdrome.y }] : []
+        })
+      ])
+    ),
     onMissingObjective: ({ objectiveId }) => {
       throw new Error(`Objective ${objectiveId} missing from ${theatre.name}`)
     }

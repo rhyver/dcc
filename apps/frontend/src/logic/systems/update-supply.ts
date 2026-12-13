@@ -234,6 +234,12 @@ function ensureSupplyNodes(draft: Campaign, coalition: Coalition): Record<string
     supplyNodes[objectiveId] ??= createBaselineSupply(false)
   }
 
+  // Ships carry their own stores and have no supply node. Older saves got one when an enemy
+  // Runway Attack "cratered" a carrier; it started empty, never refilled and grounded the deck.
+  for (const group of coalitionData.navalGroups ?? []) {
+    if (!coalitionData.airdromeNames.includes(group.id)) delete supplyNodes[group.id]
+  }
+
   return supplyNodes
 }
 

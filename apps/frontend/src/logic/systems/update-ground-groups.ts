@@ -9,6 +9,7 @@ import {
   findAdjacentHostileTarget,
   getGroundGroupCombatPower,
   getGroundGroupUnitCount,
+  landNeighbors,
   recordInfantryCasualties,
   theatreHasLandGraph,
   updateReplacementPools
@@ -633,6 +634,74 @@ function forceRemainingDefendersToRetreat(
   }
 }
 
+/** Hand a town and everything on it to the side that took it. */
+function transferObjective(
+  draft: Campaign,
+  coalition: Coalition,
+  enemyCoalition: Coalition,
+  targetObjective: z.infer<typeof schemas.theatre>['objectives'][number],
+  reason: 'captured' | 'pocket'
+): void {
+  const targetObjectiveId = targetObjective.name
+  const enemyObjectiveIds = draft.coalitions[enemyCoalition].objectiveIds
+  const enemyObjectiveIndex = enemyObjectiveIds.indexOf(targetObjectiveId)
+  if (enemyObjectiveIndex !== -1) {
+    enemyObjectiveIds.splice(enemyObjectiveIndex, 1)
+  }
+  draft.coalitions[coalition].objectiveIds.push(targetObjectiveId)
+  logCombatAction(
+    draft,
+    coalition,
+    reason === 'captured'
+      ? `Objective captured: ${targetObjectiveId}`
+      : `Objective captured: ${targetObjectiveId} (cut off and undefended)`
+  )
+  recordCaptureMorale(draft, coalition)
+  updateCampaignGoal(draft)
+
+  const capturedStructures = draft.coalitions[enemyCoalition].structures.filter(
+    (structure) => structure.objectiveId === targetObjectiveId
+  )
+  draft.coalitions[enemyCoalition].structures = draft.coalitions[enemyCoalition].structures.filter(
+    (structure) => structure.objectiveId !== targetObjectiveId
+  )
+  // The enemy stockpile is lost, but the town keeps enough to raise one follow-on column.
+  // Zeroing it left the capturers idle as last garrison and the next town out of range of the
+  // original barrack, so the ground war died after the first belt.
+  for (const structure of capturedStructures) {
+    structure.resources =
+      structure.type === 'Barrack' ? INFANTRY_COST : structure.type === 'Depot' ? VEHICLE_COST : 0
+  }
+  draft.coalitions[coalition].structures.push(...capturedStructures)
+
+  const enemySupplyNodes = draft.coalitions[enemyCoalition].supplyNodes
+  const capturedSupply = enemySupplyNodes?.[targetObjectiveId]
+  if (enemySupplyNodes && capturedSupply) {
+    const ownSupplyNodes = (draft.coalitions[coalition].supplyNodes ??= {})
+    ownSupplyNodes[targetObjectiveId] = capturedSupply
+    delete enemySupplyNodes[targetObjectiveId]
+  }
+
+  const enemyPools = draft.coalitions[enemyCoalition].replacementPools
+  const capturedPool = enemyPools?.[targetObjectiveId]
+  if (enemyPools && capturedPool) {
+    const ownPools = (draft.coalitions[coalition].replacementPools ??= {})
+    ownPools[targetObjectiveId] = capturedPool
+    delete enemyPools[targetObjectiveId]
+  }
+
+  draft.coalitions[enemyCoalition].samGroups = draft.coalitions[enemyCoalition].samGroups.filter(
+    (samGroup) => samGroup.objectiveId !== targetObjectiveId
+  )
+
+  surrenderCutOffFormations(draft, enemyCoalition, targetObjective.position, targetObjectiveId)
+  draft.coalitions[enemyCoalition].groundGroups = draft.coalitions[
+    enemyCoalition
+  ].groundGroups.filter(
+    (group) => !(group.objectiveId === targetObjectiveId && group.state === 'idle')
+  )
+}
+
 function resolveObjectiveBattle(
   draft: Campaign,
   coalition: Coalition,
@@ -760,56 +829,7 @@ function resolveObjectiveBattle(
     }
   }
 
-  const enemyObjectiveIndex = enemyObjectiveIds.indexOf(targetObjectiveId)
-  if (enemyObjectiveIndex !== -1) {
-    enemyObjectiveIds.splice(enemyObjectiveIndex, 1)
-  }
-  draft.coalitions[coalition].objectiveIds.push(targetObjectiveId)
-  logCombatAction(draft, coalition, `Objective captured: ${targetObjectiveId}`)
-  recordCaptureMorale(draft, coalition)
-  updateCampaignGoal(draft)
-
-  const capturedStructures = draft.coalitions[enemyCoalition].structures.filter(
-    (structure) => structure.objectiveId === targetObjectiveId
-  )
-  draft.coalitions[enemyCoalition].structures = draft.coalitions[enemyCoalition].structures.filter(
-    (structure) => structure.objectiveId !== targetObjectiveId
-  )
-  // The enemy stockpile is lost, but the town keeps enough to raise one follow-on column.
-  // Zeroing it left the capturers idle as last garrison and the next town out of range of the
-  // original barrack, so the ground war died after the first belt.
-  for (const structure of capturedStructures) {
-    structure.resources =
-      structure.type === 'Barrack' ? INFANTRY_COST : structure.type === 'Depot' ? VEHICLE_COST : 0
-  }
-  draft.coalitions[coalition].structures.push(...capturedStructures)
-
-  const enemySupplyNodes = draft.coalitions[enemyCoalition].supplyNodes
-  const capturedSupply = enemySupplyNodes?.[targetObjectiveId]
-  if (enemySupplyNodes && capturedSupply) {
-    const ownSupplyNodes = (draft.coalitions[coalition].supplyNodes ??= {})
-    ownSupplyNodes[targetObjectiveId] = capturedSupply
-    delete enemySupplyNodes[targetObjectiveId]
-  }
-
-  const enemyPools = draft.coalitions[enemyCoalition].replacementPools
-  const capturedPool = enemyPools?.[targetObjectiveId]
-  if (enemyPools && capturedPool) {
-    const ownPools = (draft.coalitions[coalition].replacementPools ??= {})
-    ownPools[targetObjectiveId] = capturedPool
-    delete enemyPools[targetObjectiveId]
-  }
-
-  draft.coalitions[enemyCoalition].samGroups = draft.coalitions[enemyCoalition].samGroups.filter(
-    (samGroup) => samGroup.objectiveId !== targetObjectiveId
-  )
-
-  surrenderCutOffFormations(draft, enemyCoalition, targetObjective.position, targetObjectiveId)
-  draft.coalitions[enemyCoalition].groundGroups = draft.coalitions[
-    enemyCoalition
-  ].groundGroups.filter(
-    (group) => !(group.objectiveId === targetObjectiveId && group.state === 'idle')
-  )
+  transferObjective(draft, coalition, enemyCoalition, targetObjective, 'captured')
 
   // Attackers at the objective become its defenders. Columns still en route pick a new target
   // once they notice the objective is friendly.
@@ -993,11 +1013,103 @@ function processObjectiveBattlesAndCaptures(
   }
 }
 
+/**
+ * Enemy towns cut off from the rest of the enemy's territory with nobody left in them fall to the
+ * side that surrounds them. A column could take a town and lose the one behind it on the same
+ * tick; when it pulled out, the empty town stayed the enemy's for good, because no side ever
+ * marches on a town behind its own front, and the frontline drew an island around it.
+ * A pocket with a garrison, or with an airbase (it can be supplied by air), keeps fighting.
+ */
+export function collapseEmptyPockets(
+  draft: Campaign,
+  coalition: Coalition,
+  theatre: z.infer<typeof schemas.theatre>
+): void {
+  if (!theatreHasLandGraph(theatre)) return
+  const enemyCoalition: Coalition = coalition === 'player' ? 'opponent' : 'player'
+  const enemy = draft.coalitions[enemyCoalition]
+  const enemyObjectiveIds = new Set(enemy.objectiveIds)
+  const enemyAirdromeNames = new Set(enemy.airdromeNames)
+  const enemyHolds = (name: string) => enemyObjectiveIds.has(name) || enemyAirdromeNames.has(name)
+  const ownHolds = (name: string) =>
+    draft.coalitions[coalition].objectiveIds.includes(name) ||
+    draft.coalitions[coalition].airdromeNames.includes(name)
+
+  // Road cuts do not count: a cut road is a delay, not an encirclement.
+  const pockets: string[][] = []
+  const seen = new Set<string>()
+  for (const start of [...enemyObjectiveIds, ...enemyAirdromeNames]) {
+    if (seen.has(start)) continue
+    const pocket: string[] = []
+    const queue = [start]
+    seen.add(start)
+    while (queue.length > 0) {
+      const name = queue.pop()
+      if (name == null) break
+      pocket.push(name)
+      for (const neighbor of landNeighbors(theatre, name)) {
+        if (seen.has(neighbor.objectiveId) || !enemyHolds(neighbor.objectiveId)) continue
+        seen.add(neighbor.objectiveId)
+        queue.push(neighbor.objectiveId)
+      }
+    }
+    pockets.push(pocket)
+  }
+  if (pockets.length < 2) return
+
+  // The largest connected area is the enemy's country; everything else is a pocket.
+  const main = pockets.reduce((largest, pocket) =>
+    pocket.length > largest.length ? pocket : largest
+  )
+  for (const pocket of pockets) {
+    if (pocket === main) continue
+    if (pocket.some((name) => enemyAirdromeNames.has(name))) continue
+    // Only a real encirclement: the pocket borders this side by land.
+    const surrounded = pocket.some((name) =>
+      landNeighbors(theatre, name).some((neighbor) => ownHolds(neighbor.objectiveId))
+    )
+    if (!surrounded) continue
+    const objectives = pocket
+      .map((name) => theatre.objectives.find((objective) => objective.name === name))
+      .filter((objective) => objective != null)
+    const garrisoned = objectives.some(
+      (objective) =>
+        groupsHoldingPosition(enemy.groundGroups, objective.position, BATTLE_RADIUS).length > 0
+    )
+    if (garrisoned) continue
+    for (const objective of objectives) {
+      transferObjective(draft, coalition, enemyCoalition, objective, 'pocket')
+    }
+  }
+}
+
 type UpdateGroundGroupsOptions = {
   capture?: boolean
   move?: boolean
   /** Formations already spawned in the running DCS mission. The tick must not march or fight them. */
   frozenGroupIds?: ReadonlySet<string>
+}
+
+/**
+ * A CAS package locks the battle it supports so the fight is still there when the aircraft
+ * arrive. Once the package is gone or every CAS flight in it has made its attack, the lock has
+ * done its job. Holding it to the two-hour expiry froze each column CAS was planned against, and
+ * with both sides flying CAS all day most of the front never moved.
+ */
+export function releaseSpentGroundBattleLocks(draft: Campaign): void {
+  if (!draft.groundBattleLocks?.length) return
+  draft.groundBattleLocks = draft.groundBattleLocks.filter((lock) => {
+    if (!isActiveGroundBattleLock(lock, draft.time)) return false
+    const coalition = draft.coalitions[lock.coalition]
+    const missionPackage = coalition.packages.find((entry) => entry.id === lock.packageId)
+    if (!missionPackage || missionPackage.status === 'completed') return false
+    const casFlights = coalition.flightGroups.filter(
+      (flight) =>
+        flight.task === 'CAS' &&
+        missionPackage.members.some((member) => member.flightGroupId === flight.id)
+    )
+    return casFlights.some((flight) => !flight.targetDestroyed)
+  })
 }
 
 function isActiveGroundBattleLock(
@@ -1371,6 +1483,7 @@ export function updateGroundGroups(
       delta,
       options.frozenGroupIds
     )
+    collapseEmptyPockets(draft, coalition, theatre)
   }
 
   const groundGroups = draft.coalitions[coalition].groundGroups

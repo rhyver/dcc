@@ -1,15 +1,19 @@
+import { createCampaignNavalGroups } from '@dcc/campaign'
 import { scenarios } from '@dcc/data'
 import { describe, expect, test } from 'vitest'
 
 import { createNavalGroupMapItems } from './naval-map-items'
 
 describe('createNavalGroupMapItems', () => {
-  test('converts every configured Falklands fleet position', () => {
+  test.each([
+    ['supercarrier', 'CVN_71'],
+    ['standard', 'Stennis']
+  ] as const)('maps the Falklands fleet with the %s carrier', (carrierType, shipType) => {
     const scenario = scenarios.find((candidate) => candidate.id === 'falklands-1982')
     expect(scenario).toBeDefined()
 
     const playerItems = createNavalGroupMapItems(
-      scenario?.navalGroups?.player ?? [],
+      createCampaignNavalGroups(scenario?.navalGroups?.player, carrierType),
       'player',
       'SouthAtlantic'
     )
@@ -19,7 +23,11 @@ describe('createNavalGroupMapItems', () => {
       'SouthAtlantic'
     )
 
-    expect(playerItems).not.toHaveLength(0)
+    expect(playerItems.find((item) => item.id === 'uk-carrier-group')).toMatchObject({
+      unitTypes: ['LHA_Tarawa', shipType],
+      unitCount: 2,
+      operationalUnitCount: 2
+    })
     expect(opponentItems).toHaveLength(1)
     expect(opponentItems[0]?.position.lat).toBeCloseTo(-52.66437, 3)
   })

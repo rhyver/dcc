@@ -441,9 +441,12 @@ export function makeOcaPlan(
   }
 
   const existingTargets = collectExistingPackageTargetIds(draft, coalition)
+  // Carriers are home bases too, but they have no runway to crater.
+  const enemyAirdromeNames = new Set(draft.coalitions[context.enemyCoalition].airdromeNames)
   const enemyAirdromes = getCoalitionAirdromes(draft, context.theatre, context.enemyCoalition)
     .filter(
       (airdrome) =>
+        enemyAirdromeNames.has(airdrome.name) &&
         !existingTargets.has(airdrome.name) &&
         !isTargetAlreadyAssigned(draft, coalition, airdrome.name) &&
         !isAirdromeRecovering(draft, context.enemyCoalition, airdrome.name)

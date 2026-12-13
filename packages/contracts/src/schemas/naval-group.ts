@@ -2,6 +2,8 @@ import * as z from 'zod'
 
 import { position } from './position'
 
+export const carrierType = z.enum(['supercarrier', 'standard'])
+
 const tacan = z.object({
   channel: z.number().int().min(1).max(126),
   band: z.literal('X').default('X'),

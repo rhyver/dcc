@@ -10,6 +10,7 @@ import { UsaColdWar } from './usa-cold-war'
 import { UsaKoreaWar } from './usa-korea-war'
 import { UsaModern } from './usa-modern'
 import { UsaVietnam } from './usa-vietnam'
+import { WestGermany1967Template } from './west-germany-1967'
 import { WestGermanyColdWar } from './west-germany-cold-war'
 
 export const templates = [
@@ -21,6 +22,7 @@ export const templates = [
   RussiaVietnamTemplate,
   UsaColdWar,
   RussiaColdWar,
+  WestGermany1967Template,
   WestGermanyColdWar,
   EastGermanyColdWar,
   UsaModern,

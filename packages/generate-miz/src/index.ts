@@ -1,4 +1,4 @@
-import { ensurePersistentGciEwrs, ensureSupercarriersForFlightGroups } from '@dcc/campaign'
+import { ensurePersistentGciEwrs, ensureCatapultCarriersForFlightGroups } from '@dcc/campaign'
 import { config, schemas } from '@dcc/contracts'
 import {
   dcsMissionWeather,
@@ -561,7 +561,7 @@ export async function generateMizFromCampaign(
 
   const campaign = structuredClone(sourceCampaign)
   setCampaignModAircraft(campaign.modAircraft)
-  ensureSupercarriersForFlightGroups(campaign, (aircraftName) =>
+  ensureCatapultCarriersForFlightGroups(campaign, (aircraftName) =>
     getAircraftDefinitions().find((aircraft) => aircraft.name === aircraftName)
   )
 

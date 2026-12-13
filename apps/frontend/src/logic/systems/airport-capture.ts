@@ -147,6 +147,9 @@ export function craterAirdrome(
   airdromeName: string,
   at = draft.time
 ) {
+  // Only airfields have a runway. A carrier target would otherwise get an empty supply node
+  // that never refills and grounds every flight it hosts.
+  if (!draft.coalitions[ownerCoalition].airdromeNames.includes(airdromeName)) return
   const supplyNodes = (draft.coalitions[ownerCoalition].supplyNodes ??= {})
   const supply = (supplyNodes[airdromeName] ??= {
     current: 0,

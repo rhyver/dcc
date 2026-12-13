@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- asymmetric matchers and mission tasks are untyped */
+import { createCampaignNavalGroups } from '@dcc/campaign'
 import { schemas } from '@dcc/contracts'
 import { aircrafts, scenarios, setUserModAircraft } from '@dcc/data'
 import { describe, expect, test, vi } from 'vitest'
@@ -515,6 +516,7 @@ describe('addFlightGroups carrier compatibility', () => {
     ])
     expect(shipGroups[0]?.units.map((unit) => unit.type)).toEqual([
       'LHA_Tarawa',
+      'CVN_71',
       'leander-gun-achilles',
       'leander-gun-andromeda',
       'leander-gun-ariadne'
@@ -583,12 +585,14 @@ describe('addFlightGroups carrier compatibility', () => {
   })
 
   test.each([
-    ['FA-18C_hornet', 'CVN_71', { channel: 12, band: 'X', callsign: 'CVN' }],
-    ['AV8BNA', 'LHA_Tarawa', { channel: 11, band: 'X', callsign: 'LHA' }],
-    ['OH58D', 'LHA_Tarawa', { channel: 11, band: 'X', callsign: 'LHA' }]
+    ['FA-18C_hornet', 'CVN_71', 'supercarrier', { channel: 12, band: 'X', callsign: 'CVN' }],
+    ['FA-18C_hornet', 'Stennis', 'standard', { channel: 12, band: 'X', callsign: 'CVN' }],
+    ['F-14BU', 'Stennis', 'standard', { channel: 12, band: 'X', callsign: 'CVN' }],
+    ['AV8BNA', 'LHA_Tarawa', 'standard', { channel: 11, band: 'X', callsign: 'LHA' }],
+    ['OH58D', 'LHA_Tarawa', 'supercarrier', { channel: 11, band: 'X', callsign: 'LHA' }]
   ] as const)(
-    'links %s to a compatible ship in a mixed carrier group',
-    (aircraftType, shipType, expectedTacan) => {
+    'links %s to %s in a mixed carrier group',
+    (aircraftType, shipType, carrierType, expectedTacan) => {
       const startTime = new Date('2026-01-01T00:00:00Z')
       const mission = createMission()
       const campaign = createCampaign(startTime)
@@ -635,6 +639,10 @@ describe('addFlightGroups carrier compatibility', () => {
           state: 'operational'
         }
       ]
+      campaign.coalitions.player.navalGroups = createCampaignNavalGroups(
+        campaign.coalitions.player.navalGroups,
+        carrierType
+      )
 
       const navalResult = addNavalGroups(mission, campaign)
       expect(navalResult.isOk()).toBe(true)

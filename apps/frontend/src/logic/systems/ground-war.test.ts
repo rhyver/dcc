@@ -3,7 +3,7 @@ import { schemas } from '@dcc/contracts'
 import { createInitialEscalation, theatres } from '@dcc/data'
 import type * as z from 'zod'
 
-import { engagementPowerModifier } from '@dcc/campaign'
+import { engagementPowerModifier, landNeighbors } from '@dcc/campaign'
 import { updateCampaignGoal } from './campaign-goal'
 import {
   MAX_IDLE_GARRISONS,
@@ -11,7 +11,12 @@ import {
   MAX_LIVE_GROUND_UNITS,
   spawnGroundGroups
 } from './spawn/ground-groups'
-import { resolveFieldEngagements, updateGroundGroups } from './update-ground-groups'
+import {
+  collapseEmptyPockets,
+  releaseSpentGroundBattleLocks,
+  resolveFieldEngagements,
+  updateGroundGroups
+} from './update-ground-groups'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type CoalitionData = Campaign['coalitions']['player']
@@ -837,5 +842,112 @@ describe('race scenarios', () => {
     updateCampaignGoal(campaign)
 
     expect(campaign.status).toBe('lost')
+  })
+})
+
+describe('CAS battle locks', () => {
+  /** Opponent CAS planned against a player column marching on Vacha, locking that column. */
+  function lockedColumn(casStruck: boolean) {
+    const campaign = createCampaign()
+    const start = alongRoad(3_000)
+    campaign.coalitions.player.groundGroups.push(
+      infantry('column', {
+        position: { ...start },
+        state: 'moving',
+        targetObjectiveId: enemyTown.name
+      })
+    )
+    campaign.coalitions.opponent.flightGroups.push({
+      id: 'cas-1',
+      task: 'CAS',
+      targetDestroyed: casStruck
+    } as CoalitionData['flightGroups'][number])
+    campaign.coalitions.opponent.packages.push({
+      id: 'package-1',
+      status: 'active',
+      members: [{ flightGroupId: 'cas-1', role: 'cas', totOffset: 0 }]
+    } as CoalitionData['packages'][number])
+    campaign.groundBattleLocks = [
+      {
+        id: 'lock-1',
+        packageId: 'package-1',
+        coalition: 'opponent',
+        attackerCoalition: 'player',
+        defenderCoalition: 'opponent',
+        attackerGroupIds: ['column'],
+        defenderGroupIds: [],
+        targetObjectiveId: enemyTown.name,
+        expiresAt: new Date(campaignTime.getTime() + 2 * 60 * 60 * 1000)
+      }
+    ]
+    return { campaign, start }
+  }
+
+  test('holds the column until the CAS flight has struck', () => {
+    const { campaign, start } = lockedColumn(false)
+
+    releaseSpentGroundBattleLocks(campaign)
+    updateGroundGroups(campaign, 'player', 1_000, { capture: false })
+
+    expect(campaign.groundBattleLocks).toHaveLength(1)
+    expect(campaign.coalitions.player.groundGroups[0]?.position).toEqual(start)
+  })
+
+  test('releases the column once the CAS flight has struck', () => {
+    const { campaign, start } = lockedColumn(true)
+
+    releaseSpentGroundBattleLocks(campaign)
+    updateGroundGroups(campaign, 'player', 1_000, { capture: false })
+
+    expect(campaign.groundBattleLocks).toEqual([])
+    expect(campaign.coalitions.player.groundGroups[0]?.position).not.toEqual(start)
+  })
+
+  test('releases the column when the CAS package is gone', () => {
+    const { campaign } = lockedColumn(false)
+    campaign.coalitions.opponent.packages = []
+
+    releaseSpentGroundBattleLocks(campaign)
+
+    expect(campaign.groundBattleLocks).toEqual([])
+  })
+})
+
+describe('cut-off pockets', () => {
+  const caucasus = theatres.find((theatre) => theatre.name === 'Caucasus')!
+  const pocketTown = caucasus.objectives.find((entry) => entry.name === 'Abedati')!
+  // The player's front: Poti and a town next to it, well away from Abedati.
+  const front = ['Poti', landNeighbors(caucasus, 'Poti')[0]!.objectiveId]
+
+  function createPocketCampaign() {
+    const campaign = createCampaign('red-bullet')
+    campaign.coalitions.player = createCoalition('player', [...front, pocketTown.name])
+    campaign.coalitions.opponent = createCoalition(
+      'opponent',
+      caucasus.objectives
+        .map((entry) => entry.name)
+        .filter((name) => !front.includes(name) && name !== pocketTown.name)
+    )
+    return campaign
+  }
+
+  test('an empty town cut off behind the front falls to the side around it', () => {
+    const campaign = createPocketCampaign()
+
+    collapseEmptyPockets(campaign, 'opponent', caucasus)
+
+    expect(campaign.coalitions.player.objectiveIds).toEqual(front)
+    expect(campaign.coalitions.opponent.objectiveIds).toContain(pocketTown.name)
+  })
+
+  test('a pocket with a garrison holds', () => {
+    const campaign = createPocketCampaign()
+    campaign.coalitions.player.groundGroups.push(
+      infantry('garrison', { position: { ...pocketTown.position }, objectiveId: pocketTown.name })
+    )
+
+    collapseEmptyPockets(campaign, 'opponent', caucasus)
+
+    expect(campaign.coalitions.player.objectiveIds).toContain(pocketTown.name)
   })
 })

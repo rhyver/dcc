@@ -1,7 +1,11 @@
 import { schemas } from '@dcc/contracts'
 import * as z from 'zod'
 
-import { HMS_INVINCIBLE_UNIT_TYPE, LHA_TARAWA_UNIT_TYPE } from './carrier-operations'
+import {
+  ensureCatapultCarrierInGroup,
+  HMS_INVINCIBLE_UNIT_TYPE,
+  LHA_TARAWA_UNIT_TYPE
+} from './carrier-operations'
 import {
   assignDeploymentSite,
   expandGroundGroupUnits,
@@ -424,6 +428,7 @@ export function migrateLegacyFalklandsNavalStarts(campaign: Campaign) {
       ]
     }
   }
+  if (carrier) ensureCatapultCarrierInGroup(carrier)
 
   const argentineSurfaceGroup = campaign.coalitions.opponent.navalGroups?.find(
     (group) => group.id === 'arg-surface-group'

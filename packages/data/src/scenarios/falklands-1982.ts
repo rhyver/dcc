@@ -87,8 +87,8 @@ export const Falklands1982: z.infer<typeof schemas.scenario> = {
           'uk-carrier-group',
           'UK Carrier Group',
           'carrier',
-          // Tarawa's larger flight deck gives DCS AI enough room for reliable Harrier operations.
-          ['LHA_Tarawa'],
+          // Tarawa supports Harrier operations and CVN-71 supports conventional carrier aircraft.
+          ['LHA_Tarawa', 'CVN_71'],
           // The historical carrier area was farther east, beyond the terrain boundary. This is near
           // the eastern edge while retaining the margin required by DCS coordinate conversion.
           { x: 87_610, y: 184_267 },

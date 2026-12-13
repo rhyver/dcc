@@ -3,7 +3,7 @@ import { schemas } from '@dcc/contracts'
 import { theatres } from '@dcc/data'
 import type * as z from 'zod'
 
-import { convoySpeed } from './supply-convoys'
+import { CONVOY_DISPATCH_INTERVAL_HOURS, convoySpeed, nextDispatchSlot } from './supply-convoys'
 import { migrateLegacySupplyMode, updateSupply } from './update-supply'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
@@ -92,6 +92,39 @@ describe('virtual logistics network', () => {
       max: 1_000,
       productionRate: 0
     })
+  })
+
+  test('drops a stale supply node left on a carrier by an old Runway Attack', () => {
+    const campaign = createCampaign()
+    campaign.coalitions.player.navalGroups = [
+      {
+        id: 'uk-carrier-group',
+        name: 'UK Carrier Group',
+        role: 'carrier',
+        unitTypes: ['LHA_Tarawa'],
+        position: { x: kobuleti.x, y: kobuleti.y - 50_000 },
+        heading: 0,
+        damage: 0,
+        fuel: 1,
+        ammunition: 1,
+        cargo: 0,
+        state: 'operational'
+      }
+    ]
+    campaign.coalitions.player.supplyNodes = {
+      'uk-carrier-group': {
+        current: 0,
+        max: 10_000,
+        consumptionRate: 0,
+        productionRate: 0,
+        status: 'depleted'
+      }
+    }
+
+    updateSupply(campaign, 'player')
+
+    expect(campaign.coalitions.player.supplyNodes?.['uk-carrier-group']).toBeUndefined()
+    expect(campaign.coalitions.player.supplyNodes?.Kobuleti).toBeDefined()
   })
 
   test('upgrades existing objective-sized supply for owned airdromes', () => {
@@ -325,5 +358,33 @@ describe('migrateLegacySupplyMode', () => {
     migrateLegacySupplyMode(campaign)
 
     expect(campaign.campaignParams.supplyMode).toBe('convoy')
+  })
+})
+
+describe('convoy dispatch slots', () => {
+  const HOUR = 3_600_000
+  const now = new Date('2022-06-02T01:34:43.025Z')
+
+  test('routes of one hub leave spread over the cycle, not in one wave', () => {
+    const routeIds = Array.from({ length: 13 }, (_, index) => `Sukhumi-Babushara->Town-${index}`)
+    const slots = routeIds.map((id) => nextDispatchSlot(id, now).getTime())
+
+    expect(new Set(slots).size).toBe(routeIds.length)
+    expect(Math.max(...slots) - Math.min(...slots)).toBeGreaterThan(
+      CONVOY_DISPATCH_INTERVAL_HOURS * HOUR * 0.5
+    )
+  })
+
+  test('a route keeps a steady rhythm once it is in its slot', () => {
+    const first = nextDispatchSlot('Kobuleti->Poti', now)
+    const second = nextDispatchSlot('Kobuleti->Poti', first)
+
+    expect(first.getTime() - now.getTime()).toBeGreaterThanOrEqual(
+      (CONVOY_DISPATCH_INTERVAL_HOURS * HOUR) / 2
+    )
+    expect(first.getTime() - now.getTime()).toBeLessThanOrEqual(
+      CONVOY_DISPATCH_INTERVAL_HOURS * HOUR * 1.5
+    )
+    expect(second.getTime() - first.getTime()).toBe(CONVOY_DISPATCH_INTERVAL_HOURS * HOUR)
   })
 })

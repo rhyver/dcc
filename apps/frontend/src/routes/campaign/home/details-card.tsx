@@ -10,15 +10,6 @@ import { Crosshair, Fuel, Layers3, PackageCheck, Radio, Route, User, Wrench, X }
 import { getTheatreAirdromeRadio, scenarios } from '@dcc/data'
 import { useSelector } from '@xstate/store/react'
 import { useState, type ReactNode } from 'react'
-import {
-  aircraftCullingRadius,
-  cullingRadius,
-  longRangeSamMinRangeMeters,
-  resolveAircraftCullingRadiusMeters,
-  resolveCullingRadiusMeters,
-  resolveSamCullingRadiusMeters,
-  samCullingRadius
-} from '@dcc/contracts'
 import { Button } from '@/components/ui/button'
 import { activeStore, isFlightRouteEditable } from '@/stores/active'
 import {
@@ -84,11 +75,6 @@ export function DetailsCard({
       ? (campaign.coalitions.player.flightGroups.find((group) => group.id === selectedItem.id) ??
         null)
       : null
-  const corridorRadiusKm = resolveCullingRadiusMeters(campaign.campaignParams?.cullingRadius) / 1000
-  const aircraftCorridorRadiusKm =
-    resolveAircraftCullingRadiusMeters(campaign.campaignParams?.cullingAircraftRadius) / 1000
-  const samCorridorRadiusKm =
-    resolveSamCullingRadiusMeters(campaign.campaignParams?.cullingSamRadius) / 1000
   const attackTarget = attackTargetFromSelection(selectedItem, campaign)
   const attack = attackTarget ? planDirectedAttack(campaign, attackTarget) : null
   const selectedId = selectedItem && 'id' in selectedItem ? selectedItem.id : null
@@ -268,69 +254,6 @@ export function DetailsCard({
           ) : null}
           {selectedPlayerFlight && (
             <div className="mb-3 space-y-1">
-              <div className="flex items-center justify-between text-[10px] uppercase tracking-wide text-secondary/70">
-                <span>Route corridor</span>
-                <span>{corridorRadiusKm} km</span>
-              </div>
-              <input
-                type="range"
-                min={cullingRadius.minMeters / 1000}
-                max={cullingRadius.maxMeters / 1000}
-                step={cullingRadius.stepMeters / 1000}
-                value={corridorRadiusKm}
-                aria-label="Corridor width around the route"
-                className="w-full accent-synthwave-cyan"
-                onChange={(event) =>
-                  activeStore.send({
-                    type: 'setCullingRadius',
-                    meters: Number(event.target.value) * 1000
-                  })
-                }
-              />
-              <div className="flex items-center justify-between pt-2 text-[10px] uppercase tracking-wide text-secondary/70">
-                <span>Aircraft corridor</span>
-                <span>{aircraftCorridorRadiusKm} km</span>
-              </div>
-              <input
-                type="range"
-                min={aircraftCullingRadius.minMeters / 1000}
-                max={aircraftCullingRadius.maxMeters / 1000}
-                step={aircraftCullingRadius.stepMeters / 1000}
-                value={aircraftCorridorRadiusKm}
-                aria-label="Aircraft corridor width around the route"
-                className="w-full accent-[#ffb000]"
-                onChange={(event) =>
-                  activeStore.send({
-                    type: 'setCullingAircraftRadius',
-                    meters: Number(event.target.value) * 1000
-                  })
-                }
-              />
-              <div className="flex items-center justify-between pt-2 text-[10px] uppercase tracking-wide text-secondary/70">
-                <span>Long-range SAM corridor</span>
-                <span>{samCorridorRadiusKm} km</span>
-              </div>
-              <input
-                type="range"
-                min={samCullingRadius.minMeters / 1000}
-                max={samCullingRadius.maxMeters / 1000}
-                step={samCullingRadius.stepMeters / 1000}
-                value={samCorridorRadiusKm}
-                aria-label="Long-range SAM corridor width around the route"
-                className="w-full accent-synthwave-pink"
-                onChange={(event) =>
-                  activeStore.send({
-                    type: 'setCullingSamRadius',
-                    meters: Number(event.target.value) * 1000
-                  })
-                }
-              />
-              <p className="text-[10px] text-secondary/70">
-                The route band keeps ground units and short-range air defence, the SAM band keeps
-                SAMs reaching {longRangeSamMinRangeMeters / 1000} km or more, and the aircraft band
-                keeps aircraft. Turn Culling on when generating the mission to load only what is
-                inside them.
-              </p>
               <p className="text-[10px] text-secondary/70">
                 {isFlightRouteEditable(selectedPlayerFlight, campaign.time)
                   ? 'Route: drag waypoints on the map, drag the small dots between them to add one, right-click an added Nav point to delete it.'

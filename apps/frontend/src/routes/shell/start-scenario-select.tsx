@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
+import { SUPERCARRIER_UNIT_TYPES, type CarrierType } from '@dcc/campaign'
 import { schemas } from '@dcc/contracts'
 import {
   DEFAULT_ESCALATION_ERA_DAYS,
@@ -69,6 +70,7 @@ export function ScenarioSelect() {
   const [step, setStep] = useState<ScenarioStepName>('scenario')
   const [isCreatingCampaign, setIsCreatingCampaign] = useState(false)
   const [forceGpsEnabledDate, setForceGpsEnabledDate] = useState(false)
+  const [carrierType, setCarrierType] = useState<CarrierType>('supercarrier')
   const [playerSide, setPlayerSide] = useState<PlayerSide>('blue')
   const [acquisitionRule, setAcquisitionRule] = useState<CareerAcquisitionRule>('fidelity')
   const [careerAircraftName, setCareerAircraftName] = useState<string | undefined>(
@@ -95,6 +97,15 @@ export function ScenarioSelect() {
 
   const selectedScenario =
     scenarios.find((scenario) => scenario.id === selectedScenarioId) ?? firstAvailableScenario
+  const scenarioCarrierType = Object.values(selectedScenario?.navalGroups ?? {}).some((groups) =>
+    groups?.some(
+      (group) =>
+        group.role === 'carrier' &&
+        group.unitTypes.some((type) => SUPERCARRIER_UNIT_TYPES.has(type))
+    )
+  )
+    ? carrierType
+    : undefined
   const sideSelectable = selectedScenario?.sideSelectable === true
   const availableFactions = useMemo(() => [...builtInFactions, ...customFactions], [customFactions])
   const selectedPlayerFaction = availableFactions.find(
@@ -225,6 +236,7 @@ export function ScenarioSelect() {
         opponentFaction: selectedOpponentFaction,
         campaignYear: escalationEnabled ? selectedScenario.date.getUTCFullYear() : campaignYear,
         forceGpsEnabledDate,
+        carrierType: scenarioCarrierType,
         playerSide: sideSelectable ? playerSide : 'blue',
         mode: campaignMode,
         careerAircraft:
@@ -361,6 +373,7 @@ export function ScenarioSelect() {
               campaignYear={campaignYear}
               isCreatingCampaign={isCreatingCampaign}
               forceGpsEnabledDate={forceGpsEnabledDate}
+              carrierType={scenarioCarrierType}
               playerSide={sideSelectable ? playerSide : 'blue'}
               sideSelectable={sideSelectable}
               campaignMode={campaignMode}
@@ -381,6 +394,7 @@ export function ScenarioSelect() {
               onSelectPlayerFaction={selectPlayerFaction}
               onSelectOpponentFaction={selectOpponentFaction}
               onForceGpsEnabledDateChange={setForceGpsEnabledDate}
+              onCarrierTypeChange={setCarrierType}
               onCustomizeFaction={(role) => openFactionEditor(role, 'customize')}
               onCreateFaction={(role) => openFactionEditor(role, 'create')}
               onCustomizeFactions={() => {

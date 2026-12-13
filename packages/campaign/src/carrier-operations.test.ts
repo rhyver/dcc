@@ -2,7 +2,10 @@ import { schemas } from '@dcc/contracts'
 import { describe, expect, test } from 'vitest'
 import * as z from 'zod'
 
-import { ensureSupercarriersForFlightGroups, requiresSupercarrier } from './carrier-operations'
+import {
+  ensureCatapultCarriersForFlightGroups,
+  requiresCatapultCarrier
+} from './carrier-operations'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 
@@ -48,10 +51,10 @@ function harrierCarrierCampaign(aircraftName: string) {
   } as unknown as Campaign
 }
 
-describe('requiresSupercarrier', () => {
-  test('requires a Supercarrier for conventional carrier-capable aircraft', () => {
+describe('requiresCatapultCarrier', () => {
+  test('requires a catapult carrier for conventional carrier-capable aircraft', () => {
     expect(
-      requiresSupercarrier({
+      requiresCatapultCarrier({
         name: 'FA-18C_hornet',
         carrierCapable: true,
         isHelicopter: false
@@ -61,36 +64,36 @@ describe('requiresSupercarrier', () => {
 
   test('keeps Harriers and helicopters compatible with HMS Invincible', () => {
     expect(
-      requiresSupercarrier({ name: 'AV8BNA', carrierCapable: true, isHelicopter: false })
+      requiresCatapultCarrier({ name: 'AV8BNA', carrierCapable: true, isHelicopter: false })
     ).toBe(false)
-    expect(requiresSupercarrier({ name: 'UH-1H', carrierCapable: true, isHelicopter: true })).toBe(
-      false
-    )
+    expect(
+      requiresCatapultCarrier({ name: 'UH-1H', carrierCapable: true, isHelicopter: true })
+    ).toBe(false)
   })
 
   test('does not add a carrier for aircraft that are not carrier capable', () => {
     expect(
-      requiresSupercarrier({ name: 'F-16C_50', carrierCapable: false, isHelicopter: false })
+      requiresCatapultCarrier({ name: 'F-16C_50', carrierCapable: false, isHelicopter: false })
     ).toBe(false)
   })
 })
 
-describe('ensureSupercarriersForFlightGroups', () => {
+describe('ensureCatapultCarriersForFlightGroups', () => {
   test('adds a Supercarrier when a planned flight needs one at a Harrier carrier', () => {
     const campaign = harrierCarrierCampaign('FA-18C_hornet')
 
-    expect(ensureSupercarriersForFlightGroups(campaign, findAircraft)).toBe(true)
+    expect(ensureCatapultCarriersForFlightGroups(campaign, findAircraft)).toBe(true)
 
     const carrier = campaign.coalitions.player.navalGroups?.[0]
     expect(carrier?.unitTypes).toEqual(['LHA_Tarawa', 'CVN_71'])
     expect(carrier?.units?.map((unit) => unit.type)).toEqual(['LHA_Tarawa', 'CVN_71'])
-    expect(ensureSupercarriersForFlightGroups(campaign, findAircraft)).toBe(false)
+    expect(ensureCatapultCarriersForFlightGroups(campaign, findAircraft)).toBe(false)
   })
 
   test('leaves the Harrier carrier alone for Harrier flights', () => {
     const campaign = harrierCarrierCampaign('AV8BNA')
 
-    expect(ensureSupercarriersForFlightGroups(campaign, findAircraft)).toBe(false)
+    expect(ensureCatapultCarriersForFlightGroups(campaign, findAircraft)).toBe(false)
     expect(campaign.coalitions.player.navalGroups?.[0]?.unitTypes).toEqual(['LHA_Tarawa'])
   })
 })

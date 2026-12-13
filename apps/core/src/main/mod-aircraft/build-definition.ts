@@ -127,7 +127,7 @@ export function buildModAircraftDraft(input: ModAircraftDraftInput): ModAircraft
 
   if (input.payloads.length === 0) {
     warnings.push(
-      'No loadouts found. Build loadouts for this aircraft in the DCS Mission Editor, then use Re-import.'
+      'No loadouts found yet. See "How to add a loadout" below.'
     )
   }
   if (availableTasks.length === 0) {

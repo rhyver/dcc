@@ -5,7 +5,6 @@ import { coreClient } from '@/lib/orpc'
 import { resolvePathsForSave } from '@/lib/path-warnings'
 import { Button } from '@/components/ui/button'
 import { PathSettingsFields } from '@/components/path-settings-fields'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { applyTheme, appThemes, defaultAppTheme, type AppTheme } from '@/lib/theme'
 
@@ -123,9 +122,9 @@ export function Settings() {
 
       <div className="relative z-10 flex h-full w-full items-start justify-center p-4 sm:p-6">
         <div className="flex h-full w-full max-w-2xl flex-col">
-          <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-synthwave-pink/30 bg-black/50 p-8 backdrop-blur-sm">
-            <div className="mb-6 flex shrink-0 items-center justify-between">
-              <h2 className="retro-font text-3xl text-synthwave-cyan">SETTINGS</h2>
+          <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-synthwave-pink/30 bg-black/50 p-4 backdrop-blur-sm sm:p-8">
+            <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-2 sm:mb-6">
+              <h2 className="retro-font text-2xl text-synthwave-cyan sm:text-3xl">SETTINGS</h2>
               <Button
                 variant="ghost"
                 onClick={() => {
@@ -143,8 +142,8 @@ export function Settings() {
             {loading ? (
               <div>Loading...</div>
             ) : (
-              <ScrollArea className="min-h-0 flex-1">
-                <div className="space-y-6 pr-4">
+              <div className="synthwave-scrollbar @container min-h-0 flex-1 overflow-y-auto pr-3 [scrollbar-gutter:stable]">
+                <div className="space-y-6">
                   <PathSettingsFields
                     missionExportPath={missionExportPath}
                     dcsInstallPath={dcsInstallPath}
@@ -212,7 +211,11 @@ export function Settings() {
 
                   <div className="space-y-2">
                     <label className="text-sm font-medium text-gray-300">Theme</label>
-                    <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Theme">
+                    <div
+                      className="grid grid-cols-1 gap-3 @sm:grid-cols-2"
+                      role="radiogroup"
+                      aria-label="Theme"
+                    >
                       {appThemes.map((option) => (
                         <button
                           key={option.id}
@@ -263,7 +266,7 @@ export function Settings() {
                         type="checkbox"
                         checked={enableDcsPersistence}
                         onChange={(event) => setEnableDcsPersistence(event.target.checked)}
-                        className="h-4 w-4 accent-highlight-400"
+                        className="h-4 w-4 shrink-0 accent-highlight-400"
                       />
                       <span className="text-sm text-gray-200">
                         Enable MissionScripting persistence patch while app is running
@@ -278,8 +281,8 @@ export function Settings() {
 
                   <div className="space-y-2">
                     <label className="text-sm font-medium text-gray-300">Mod Aircraft</label>
-                    <div className="flex items-center justify-between gap-3 rounded border border-gray-700 bg-gray-900 p-3">
-                      <span className="text-sm text-gray-200">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-gray-700 bg-gray-900 p-3">
+                      <span className="min-w-0 flex-1 basis-48 text-sm text-gray-200">
                         Use aircraft from community mods installed in DCS
                       </span>
                       <Button
@@ -304,7 +307,7 @@ export function Settings() {
                         type="checkbox"
                         checked={enableAutoUpdate}
                         onChange={(event) => setEnableAutoUpdate(event.target.checked)}
-                        className="h-4 w-4 accent-highlight-400"
+                        className="h-4 w-4 shrink-0 accent-highlight-400"
                       />
                       <span className="text-sm text-gray-200">Enable automatic update checks</span>
                     </label>
@@ -321,7 +324,7 @@ export function Settings() {
                     </div>
                   </div>
                 </div>
-              </ScrollArea>
+              </div>
             )}
           </div>
 

@@ -192,6 +192,15 @@ describe('airport capture', () => {
       campaign.coalitions.opponent.supplyNodes?.['Sukhumi-Babushara']?.logistics?.recoveryUntil
     ).toEqual(new Date(campaignTime.getTime() + 4 * 60 * 60 * 1000))
   })
+
+  test('a Runway Attack on a carrier leaves its deck supply alone', () => {
+    const campaign = createCampaign()
+    campaign.coalitions.player.airdromeNames = []
+    craterAirdrome(campaign, 'player', 'uk-carrier-group', campaignTime)
+
+    expect(campaign.coalitions.player.supplyNodes?.['uk-carrier-group']).toBeUndefined()
+    expect(isAirdromeRecovering(campaign, 'player', 'uk-carrier-group', campaignTime)).toBe(false)
+  })
 })
 
 describe('campaign goals', () => {

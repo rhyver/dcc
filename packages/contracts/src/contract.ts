@@ -47,29 +47,30 @@ const saveActiveCampaign = base
     }
   })
 
+export const createCampaignInput = z.object({
+  scenarioId: z.string(),
+  era: campaignCreationEra,
+  playerFactionId: z.string(),
+  opponentFactionId: z.string(),
+  playerFaction: schemas.faction.optional(),
+  opponentFaction: schemas.faction.optional(),
+  campaignYear: z.number().int().optional(),
+  forceGpsEnabledDate: z.boolean().optional(),
+  playerSide: z.enum(['blue', 'red']).optional(),
+  carrierType: schemas.carrierType.optional(),
+  mode: campaignSchemas.campaignMode.optional(),
+  careerAircraft: dcs.aircraftName.optional(),
+  careerAcquisitionRule: campaignSchemas.careerAcquisitionRule.optional(),
+  escalation: z.boolean().optional(),
+  escalationEraDays: z.number().int().min(1).max(30).optional()
+})
+
 const createCampaign = base
   .route({
     summary: 'Create a new campaign',
     tags: ['Campaign', 'Create']
   })
-  .input(
-    z.object({
-      scenarioId: z.string(),
-      era: campaignCreationEra,
-      playerFactionId: z.string(),
-      opponentFactionId: z.string(),
-      playerFaction: schemas.faction.optional(),
-      opponentFaction: schemas.faction.optional(),
-      campaignYear: z.number().int().optional(),
-      forceGpsEnabledDate: z.boolean().optional(),
-      playerSide: z.enum(['blue', 'red']).optional(),
-      mode: campaignSchemas.campaignMode.optional(),
-      careerAircraft: dcs.aircraftName.optional(),
-      careerAcquisitionRule: campaignSchemas.careerAcquisitionRule.optional(),
-      escalation: z.boolean().optional(),
-      escalationEraDays: z.number().int().min(1).max(30).optional()
-    })
-  )
+  .input(createCampaignInput)
   .errors({
     FAILED_TO_WRITE_FILE: {
       data: z.object({

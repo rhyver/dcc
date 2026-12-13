@@ -1,7 +1,7 @@
 import { schemas } from '@dcc/contracts'
 import * as z from 'zod'
 
-/** USAFE in West Germany, late 1960s: Phantoms, Super Sabres and Hueys — not carrier A-4s or SAC B-52s. */
+/** USAFE in West Germany, late 1960s: Phantoms, Super Sabres, allied Luftwaffe Starfighters and Hueys — not carrier A-4s or SAC B-52s. */
 export const UsaGermany1967: z.infer<typeof schemas.faction> = {
   id: 'usa-germany-1967',
   countryName: 'USA',
@@ -11,11 +11,11 @@ export const UsaGermany1967: z.infer<typeof schemas.faction> = {
   aircraftTypes: {
     DEAD: ['F-4E-45MC', 'F-100D'],
     AWACS: [],
-    CAP: ['F-4E-45MC', 'F-5E-3', 'F-100D'],
+    CAP: ['F-4E-45MC', 'F-5E-3', 'F-100D', 'F-104G'],
     Escort: ['F-4E-45MC', 'F-5E-3', 'F-100D'],
-    'Pinpoint Strike': ['F-4E-45MC', 'F-5E-3', 'F-100D'],
+    'Pinpoint Strike': ['F-4E-45MC', 'F-5E-3', 'F-100D', 'F-104G'],
     'Strategic Strike': [],
-    CAS: ['F-5E-3', 'F-100D'],
+    CAS: ['F-5E-3', 'F-100D', 'F-104G'],
     CSAR: ['UH-1H'],
     CASEVAC: ['UH-1H'],
     'Troop Extraction': ['UH-1H'],

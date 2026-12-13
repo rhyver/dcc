@@ -1,5 +1,5 @@
 import { schemas } from '@dcc/contracts'
-import { advanceFalklandsCampaign, ensureSupercarriersForFlightGroups } from '@dcc/campaign'
+import { advanceFalklandsCampaign, ensureCatapultCarriersForFlightGroups } from '@dcc/campaign'
 import { getAircraftDefinitions, scenarios, theatres } from '@dcc/data'
 import * as z from 'zod'
 
@@ -19,7 +19,11 @@ import { spawn } from './systems/spawn'
 import { updateEscalation } from './systems/update-escalation'
 import { updateOperationProfile } from './systems/update-operation-profile'
 import { updateFlightGroups } from './systems/update-flight-groups'
-import { resolveFieldEngagements, updateGroundGroups } from './systems/update-ground-groups'
+import {
+  releaseSpentGroundBattleLocks,
+  resolveFieldEngagements,
+  updateGroundGroups
+} from './systems/update-ground-groups'
 import { updatePackages } from './systems/update-packages'
 import { updateResources } from './systems/update-resources'
 import { updateSupply } from './systems/update-supply'
@@ -64,6 +68,7 @@ export function applyFastTick(draft: Campaign, delta: number, freeze?: LiveSorti
   forEachActiveCoalition((coalition) => updateDownedPilots(draft, coalition))
   forEachActiveCoalition((coalition) => updateFlightGroups(draft, coalition, freeze?.flightIds))
   forEachActiveCoalition((coalition) => updatePackages(draft, coalition))
+  releaseSpentGroundBattleLocks(draft)
   forEachActiveCoalition((coalition) => removeDestroyedStructures(draft, coalition))
   forEachActiveCoalition((coalition) =>
     updateGroundGroups(draft, coalition, delta, {
@@ -102,7 +107,7 @@ export function applyLogicTick(draft: Campaign, delta: number, freeze?: LiveSort
   updateWeather(draft)
   forEachActiveCoalition((coalition) => updateIntel(draft, coalition))
   forEachActiveCoalition((coalition) => spawn(draft, coalition))
-  ensureSupercarriersForFlightGroups(draft, (aircraftName) =>
+  ensureCatapultCarriersForFlightGroups(draft, (aircraftName) =>
     getAircraftDefinitions().find((aircraft) => aircraft.name === aircraftName)
   )
   updateCareerUpkeep(draft)

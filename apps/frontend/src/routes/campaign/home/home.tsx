@@ -4,7 +4,6 @@ import {
   Target,
   Wind,
   FastForward,
-  Hourglass,
   Pause,
   Play,
   Menu,
@@ -19,9 +18,9 @@ import {
   EyeOff,
   X
 } from 'lucide-react'
-import { WarStatus } from './war-status'
 import React from 'react'
 import * as ScrollAreaPrimitive from '@radix-ui/react-scroll-area'
+import { Tabs } from 'radix-ui'
 import { useSelector } from '@xstate/store/react'
 import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -44,10 +43,9 @@ import { activeStore } from '@/stores/active'
 import { uiStore } from '@/stores/ui'
 import { coreClient, orpc } from '@/lib/orpc'
 import { Clock } from './clock'
-import { CheatMenu } from './cheat-menu'
-import { PrioritiesDialog } from './priorities-dialog'
-import { IntelDialog } from './intel-dialog'
-import { WorldModeMenu } from './world-mode-menu'
+import { BriefingAssistSettings } from './briefing-assist-settings'
+import { BriefingWorldSettings } from './briefing-world-settings'
+import { BriefingCullingSettings } from './briefing-culling-settings'
 import { ActiveFlightGroups } from './active-flight-groups'
 import { AtoPackageBoard } from './ato-package-board'
 import { LogisticsOverview } from './logistics-overview'
@@ -399,6 +397,8 @@ export function Home() {
                 variant="ghost"
                 size="sm"
                 className="tactical-button h-10 rounded-md px-4 text-secondary"
+                aria-expanded={isBriefingOpen}
+                aria-controls={isBriefingOpen ? 'campaign-mission-briefing' : undefined}
                 onClick={() => setIsBriefingOpen(!isBriefingOpen)}
               >
                 <Info className="h-4 w-4 text-synthwave-pink" />
@@ -436,13 +436,6 @@ export function Home() {
                   Stalemate
                 </span>
               ) : null}
-              <WarStatus />
-              <div className="flex items-center gap-1">
-                <IntelDialog />
-                <PrioritiesDialog />
-                <WorldModeMenu />
-                <CheatMenu />
-              </div>
               <Clock />
               <ToggleGroup
                 type="single"
@@ -496,7 +489,23 @@ export function Home() {
                   title="One campaign hour per second"
                   className="tactical-button h-11 w-11 rounded-sm border-0 p-0 data-[state=on]:text-synthwave-pink"
                 >
-                  <Hourglass className="h-5 w-5" />
+                  {/* Three FastForward-sized arrows at the same scale, so it is as tall as its
+                      neighbours and only wider. The toggle squeezes every svg into 16x16 unless its
+                      class names a size, so the size is set inline: 16px high, 35/24 of that wide. */}
+                  <svg
+                    viewBox="0 0 35 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    style={{ width: 23, height: 16 }}
+                    aria-hidden="true"
+                  >
+                    <polygon points="2 19 11 12 2 5" />
+                    <polygon points="13 19 22 12 13 5" />
+                    <polygon points="24 19 33 12 24 5" />
+                  </svg>
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>
@@ -505,7 +514,10 @@ export function Home() {
 
         {/* Briefing Content - drops down from top bar */}
         {isBriefingOpen && (
-          <Card className="tactical-panel pointer-events-auto absolute left-4 mt-2 w-[400px] rounded-md p-3 text-synthwave-light backdrop-blur-md">
+          <Card
+            id="campaign-mission-briefing"
+            className="tactical-panel pointer-events-auto absolute left-4 mt-2 w-[min(400px,calc(100vw-2rem))] rounded-md p-3 text-synthwave-light backdrop-blur-md"
+          >
             <div className="mb-1 flex min-h-9 items-center justify-between gap-3">
               <h3 className="retro-font truncate text-base font-medium uppercase tracking-wide text-primary">
                 {scenarioName}
@@ -521,30 +533,62 @@ export function Home() {
                 <X className="h-4 w-4" />
               </Button>
             </div>
-            <div className="space-y-4 max-h-[400px] overflow-y-auto pr-1">
-              <div className="space-y-3 text-sm leading-relaxed text-secondary/80">
-                {briefingParagraphs.map((paragraph, index) => (
-                  <p key={index}>{paragraph}</p>
+            <Tabs.Root defaultValue="overview">
+              <Tabs.List
+                aria-label="Mission briefing"
+                className="mb-3 flex gap-3 border-b border-white/10"
+              >
+                {[
+                  { id: 'overview', label: 'Overview' },
+                  { id: 'options', label: 'Mission Options' }
+                ].map(({ id, label }) => (
+                  <Tabs.Trigger
+                    key={id}
+                    value={id}
+                    className="border-b-2 border-transparent px-2 py-1.5 text-xs text-secondary hover:text-white focus-visible:outline-2 focus-visible:outline-synthwave-cyan data-[state=active]:border-synthwave-cyan data-[state=active]:text-synthwave-cyan"
+                  >
+                    {label}
+                  </Tabs.Trigger>
                 ))}
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <h4 className="retro-font text-xs font-medium uppercase text-primary">
-                    Primary Objectives
-                  </h4>
-                  <span className="text-xs text-secondary">{primaryObjectives.length} Targets</span>
-                </div>
-                <ul className="space-y-2 text-sm">
-                  {primaryObjectives.map((objective, index) => (
-                    <li key={index} className="tactical-inset flex items-start gap-2 rounded p-2">
-                      <Target className="h-4 w-4 mt-0.5 text-synthwave-pink shrink-0" />
-                      <span>{formatPrimaryObjective(objective)}</span>
-                    </li>
+              </Tabs.List>
+              <Tabs.Content
+                value="overview"
+                className="synthwave-scrollbar max-h-[min(400px,55dvh)] space-y-4 overflow-y-auto pr-1"
+              >
+                <div className="space-y-3 text-sm leading-relaxed text-secondary/80">
+                  {briefingParagraphs.map((paragraph, index) => (
+                    <p key={index}>{paragraph}</p>
                   ))}
-                </ul>
-              </div>
-            </div>
+                </div>
+
+                <div>
+                  <div className="mb-2 flex items-center justify-between">
+                    <h4 className="retro-font text-xs font-medium uppercase text-primary">
+                      Primary Objectives
+                    </h4>
+                    <span className="text-xs text-secondary">
+                      {primaryObjectives.length} Targets
+                    </span>
+                  </div>
+                  <ul className="space-y-2 text-sm">
+                    {primaryObjectives.map((objective, index) => (
+                      <li key={index} className="tactical-inset flex items-start gap-2 rounded p-2">
+                        <Target className="mt-0.5 h-4 w-4 shrink-0 text-synthwave-pink" />
+                        <span>{formatPrimaryObjective(objective)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </Tabs.Content>
+              <Tabs.Content
+                value="options"
+                className="synthwave-scrollbar max-h-[min(400px,55dvh)] space-y-3 overflow-y-auto pr-1"
+              >
+                <BriefingWorldSettings />
+                <BriefingCullingSettings />
+                <BriefingAssistSettings />
+              </Tabs.Content>
+            </Tabs.Root>
           </Card>
         )}
       </div>

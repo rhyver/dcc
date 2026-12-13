@@ -1,6 +1,11 @@
 import { BookOpen, Bot, Gamepad2, Pencil, Plane, Plus, Satellite } from 'lucide-react'
 import { motion } from 'motion/react'
-import { getCampaignDateForYear, getGpsEnabledCampaignDate, isGpsAvailable } from '@dcc/campaign'
+import {
+  getCampaignDateForYear,
+  getGpsEnabledCampaignDate,
+  isGpsAvailable,
+  type CarrierType
+} from '@dcc/campaign'
 
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -26,11 +31,13 @@ type AircraftRosterProps = {
   aircraft: FactionAircraft[]
   isCreatingCampaign: boolean
   forceGpsEnabledDate: boolean
+  carrierType: CarrierType | undefined
   factionsDiffer: boolean
   selectedFaction: Faction | undefined
   lockFactions?: boolean
   onCustomizeFactions: () => void
   onForceGpsEnabledDateChange: (force: boolean) => void
+  onCarrierTypeChange: (type: CarrierType) => void
   onCustomizeSelectedFaction: () => void
   onCreateSelectedFaction: () => void
   onCreateCampaign: () => void
@@ -47,11 +54,13 @@ export function AircraftRoster({
   aircraft,
   isCreatingCampaign,
   forceGpsEnabledDate,
+  carrierType,
   factionsDiffer,
   selectedFaction,
   lockFactions = false,
   onCustomizeFactions,
   onForceGpsEnabledDateChange,
+  onCarrierTypeChange,
   onCustomizeSelectedFaction,
   onCreateSelectedFaction,
   onCreateCampaign
@@ -225,6 +234,22 @@ export function AircraftRoster({
             <Plus className="h-4 w-4" />
             New Faction
           </Button>
+        ) : null}
+        {carrierType !== undefined ? (
+          <label className="mb-3 flex items-center justify-between gap-3 text-xs text-synthwave-light/75">
+            <span className="shrink-0">Carrier type</span>
+            <select
+              value={carrierType}
+              disabled={isCreatingCampaign}
+              onChange={(event) =>
+                onCarrierTypeChange(event.target.value === 'standard' ? 'standard' : 'supercarrier')
+              }
+              className="min-w-0 rounded-md border border-synthwave-purple/50 bg-synthwave-dark px-2 py-1.5 text-synthwave-cyan focus-visible:outline-2 focus-visible:outline-synthwave-cyan disabled:opacity-50"
+            >
+              <option value="supercarrier">Supercarrier (DCS module)</option>
+              <option value="standard">Standard (free Stennis)</option>
+            </select>
+          </label>
         ) : null}
         <Button
           type="button"

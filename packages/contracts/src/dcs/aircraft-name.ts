@@ -93,6 +93,7 @@ export const builtinAircraftName = z.enum([
   'F-5E-3',
   'F-5E-3_FC',
   'F-100D',
+  'F-104G',
   'F-86F Sabre',
   'F-86F_FC',
   'F-14B',

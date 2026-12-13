@@ -7,6 +7,7 @@ import type * as z from 'zod'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { applyModAircraft, type ModAircraftEntry } from '@/lib/mod-aircraft'
+import { groupModAircraftLoadouts } from '@/lib/mod-aircraft-loadouts'
 import { coreClient, type CoreOutputs } from '@/lib/orpc'
 import { cn } from '@/lib/utils'
 
@@ -27,6 +28,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 }
 
 function AircraftBadges({ definition }: { definition: AircraftDefinition }) {
+  const equippedLoadouts = definition.loadouts.filter((loadout) => loadout.pylons.length > 0)
   return (
     <div className="mt-1.5 flex flex-wrap gap-1">
       <span className="inline-flex items-center gap-1 rounded bg-synthwave-purple/18 px-1.5 py-0.5 text-[0.58rem] text-synthwave-light/55">
@@ -44,7 +46,7 @@ function AircraftBadges({ definition }: { definition: AircraftDefinition }) {
         {definition.availableTasks.length} ROLES
       </span>
       <span className="rounded bg-synthwave-purple/18 px-1.5 py-0.5 text-[0.58rem] text-synthwave-light/55">
-        {definition.loadouts.filter((loadout) => loadout.pylons.length > 0).length} LOADOUTS
+        {groupModAircraftLoadouts(equippedLoadouts).size} LOADOUTS
       </span>
     </div>
   )
@@ -125,6 +127,20 @@ export function ModAircraft() {
     } finally {
       setBusyName(null)
     }
+  }
+
+  /** Used by the editor dialog; nothing is saved until the user clicks Save there. */
+  const reloadLoadouts = async (name: string) => {
+    let result: ScanResult
+    try {
+      result = await coreClient.modAircraft.scan()
+    } catch (scanError) {
+      throw new Error(getErrorMessage(scanError, 'Scanning the DCS mods folder failed.'))
+    }
+    setScan(result)
+    const candidate = result.candidates.find((entry) => entry.name === name)
+    if (!candidate) throw new Error('The mod for this aircraft is no longer installed in DCS.')
+    return candidate
   }
 
   const remove = async (entry: ModAircraftEntry) => {
@@ -353,6 +369,11 @@ export function ModAircraft() {
           error={editorError}
           onCancel={() => setEditor(null)}
           onSave={(definition) => void save(definition)}
+          onReloadLoadouts={() =>
+            reloadLoadouts(
+              editor.mode === 'add' ? editor.candidate.name : editor.entry.definition.name
+            )
+          }
         />
       ) : null}
     </div>

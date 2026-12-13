@@ -1,8 +1,8 @@
 import {
+  CATAPULT_CARRIER_UNIT_TYPES,
   getDeploymentSites,
   HARRIER_CARRIER_UNIT_TYPES,
-  requiresSupercarrier,
-  SUPERCARRIER_UNIT_TYPES
+  requiresCatapultCarrier
 } from '@dcc/campaign'
 import { config, resolveAirActivity, schemas } from '@dcc/contracts'
 import {
@@ -1696,15 +1696,15 @@ export function addFlightGroups(
       const carrierHome = value.navalGroups?.find(
         (group) => group.id === fg.homeBase && group.role === 'carrier' && group.state !== 'sunk'
       )
-      const needsSupercarrier =
+      const needsCatapultCarrier =
         carrierHome?.unitTypes.some((unitType) => HARRIER_CARRIER_UNIT_TYPES.has(unitType)) ===
-          true && requiresSupercarrier(aircraftDef)
+          true && requiresCatapultCarrier(aircraftDef)
       const carrierUnit = carrierHome
         ? findCarrierMissionUnit(
             mission,
             coalitionKey,
             carrierHome.id,
-            needsSupercarrier ? SUPERCARRIER_UNIT_TYPES : undefined
+            needsCatapultCarrier ? CATAPULT_CARRIER_UNIT_TYPES : undefined
           )
         : undefined
       const carrierPersistentUnit = carrierHome?.units?.find(
@@ -1713,7 +1713,7 @@ export function addFlightGroups(
       if (carrierHome && (!carrierUnit || !aircraftDef.carrierCapable)) {
         // eslint-disable-next-line no-console -- invalid carrier assignments must be visible during mission generation
         console.warn(
-          `Cannot place ${fg.callsign} at carrier base ${carrierHome.name}: ${!carrierUnit ? (needsSupercarrier ? 'compatible Supercarrier missing' : 'mission ship missing') : 'aircraft is not carrier capable'}`
+          `Cannot place ${fg.callsign} at carrier base ${carrierHome.name}: ${!carrierUnit ? (needsCatapultCarrier ? 'compatible catapult carrier missing' : 'mission ship missing') : 'aircraft is not carrier capable'}`
         )
         return
       }

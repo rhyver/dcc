@@ -1,6 +1,7 @@
 import { Check, Clock3, Plane, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 
+import type { CarrierType } from '@dcc/campaign'
 import {
   DEFAULT_ESCALATION_ERA_DAYS,
   ESCALATION_FACTION_IDS,
@@ -37,6 +38,7 @@ type CampaignStepProps = {
   campaignYear: number
   isCreatingCampaign: boolean
   forceGpsEnabledDate: boolean
+  carrierType: CarrierType | undefined
   playerSide: PlayerSide
   sideSelectable: boolean
   campaignMode: CampaignMode
@@ -56,6 +58,7 @@ type CampaignStepProps = {
   onSelectPlayerFaction: (factionId: string) => void
   onSelectOpponentFaction: (factionId: string) => void
   onForceGpsEnabledDateChange: (force: boolean) => void
+  onCarrierTypeChange: (type: CarrierType) => void
   onCustomizeFaction: (role: 'player' | 'opponent') => void
   onCreateFaction: (role: 'player' | 'opponent') => void
   onCustomizeFactions: () => void
@@ -72,6 +75,7 @@ export function CampaignStep({
   campaignYear,
   isCreatingCampaign,
   forceGpsEnabledDate,
+  carrierType,
   playerSide,
   sideSelectable,
   campaignMode,
@@ -90,6 +94,7 @@ export function CampaignStep({
   onSelectPlayerFaction,
   onSelectOpponentFaction,
   onForceGpsEnabledDateChange,
+  onCarrierTypeChange,
   onCustomizeFaction,
   onCreateFaction,
   onCustomizeFactions,
@@ -445,11 +450,13 @@ export function CampaignStep({
         aircraft={playerAircraft}
         isCreatingCampaign={isCreatingCampaign}
         forceGpsEnabledDate={forceGpsEnabledDate}
+        carrierType={carrierType}
         factionsDiffer={factionsDiffer}
         selectedFaction={activeFaction}
         lockFactions={escalationEnabled}
         onCustomizeFactions={onCustomizeFactions}
         onForceGpsEnabledDateChange={onForceGpsEnabledDateChange}
+        onCarrierTypeChange={onCarrierTypeChange}
         onCustomizeSelectedFaction={() => onCustomizeFaction(activeFactionRole)}
         onCreateSelectedFaction={() => onCreateFaction(activeFactionRole)}
         onCreateCampaign={onCreateCampaign}

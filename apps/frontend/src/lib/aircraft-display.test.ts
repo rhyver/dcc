@@ -51,4 +51,15 @@ describe('getTaskAircraftTypeOptions', () => {
       expect(getAircraftDisplayName('OH58D')).toBe('OH-58D Kiowa Warrior')
     }
   )
+
+  test.each(
+    ['west-germany-1967', 'west-germany-1985', 'usa-germany-1967'].flatMap((id) =>
+      (['CAP', 'Pinpoint Strike', 'CAS'] as const).map((task) => [id, task] as const)
+    )
+  )('%s offers the Starfighter for %s', (id, task) => {
+    const faction = factions.find((entry) => entry.id === id)
+    expect(faction).toBeDefined()
+    expect(getTaskAircraftTypeOptions(task, faction?.aircraftTypes[task])).toContain('F-104G')
+    expect(getAircraftDisplayName('F-104G')).toBe('F-104G Starfighter')
+  })
 })

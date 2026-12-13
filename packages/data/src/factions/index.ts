@@ -20,6 +20,7 @@ import { USA2004 } from './usa-2004'
 import { UsaGermany1955 } from './usa-germany-1955'
 import { UsaGermany1967 } from './usa-germany-1967'
 import { USAVietnam } from './usa-vietnam'
+import { WestGermany1967 } from './west-germany-1967'
 import { WestGermany1985 } from './west-germany-1985'
 
 export const factions = [
@@ -33,6 +34,7 @@ export const factions = [
   USAVietnam,
   UsaGermany1967,
   RussiaGermany1967,
+  WestGermany1967,
   Sweden1970,
   RUSSIA1971,
   USA1977,

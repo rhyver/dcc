@@ -10,7 +10,7 @@ import {
 } from '../../../entities/flight-group-spawn'
 import { calculateDistance } from '@/logic/utils/calculate-distance'
 
-import { getCoalitionAirdromes, getCoalitionFarps, resolveSpawnContext } from './common'
+import { getCoalitionCasHomeBases, resolveSpawnContext } from './common'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type Coalition = z.infer<typeof schemas.coalition>
@@ -29,14 +29,12 @@ function nearestRecoveryBase(
   draft: Campaign,
   coalition: Coalition,
   position: z.infer<typeof schemas.position>,
-  maxDistance: number
+  maxDistance: number,
+  aircraftType: AircraftName
 ) {
   const context = resolveSpawnContext(draft, coalition)
   if (!context) return undefined
-  return [
-    ...getCoalitionAirdromes(draft, context.theatre, coalition),
-    ...getCoalitionFarps(draft, coalition)
-  ]
+  return getCoalitionCasHomeBases(draft, context.theatre, coalition, aircraftType)
     .filter((base) => calculateDistance(base.position, position) <= maxDistance)
     .sort(
       (left, right) =>
@@ -122,7 +120,8 @@ export function spawnCasevac(draft: Campaign, coalition: Coalition) {
     draft,
     coalition,
     point.position,
-    config.packages.CASEVAC.maxDistance
+    config.packages.CASEVAC.maxDistance,
+    aircraftType
   )
   if (!homeBase) return
 
@@ -166,7 +165,8 @@ export function spawnTroopExtraction(draft: Campaign, coalition: Coalition) {
     draft,
     coalition,
     pickupSite.position,
-    config.packages['Troop Extraction'].maxDistance
+    config.packages['Troop Extraction'].maxDistance,
+    aircraftType
   )
   if (!homeBase) return
 

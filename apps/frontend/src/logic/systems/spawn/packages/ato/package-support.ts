@@ -3,7 +3,12 @@ import { config } from '@dcc/contracts'
 import { getClosestThreateningSam } from '@/logic/utils/threat-analyzer'
 import { calculateDistance } from '@/logic/utils/calculate-distance'
 import { logSpawnAction } from '@/logic/simulation-log'
-import { getCoalitionAirdromes, resolveSpawnContext, type SpawnContext } from '../common'
+import {
+  canOperateFromHomeBase,
+  getCoalitionAirdromes,
+  resolveSpawnContext,
+  type SpawnContext
+} from '../common'
 import type {
   Campaign,
   Coalition,
@@ -90,9 +95,13 @@ export function requestPackageSupport(
   const lead = (ms: number) =>
     new Date(Math.max(tot.getTime() - ms, draft.time.getTime() + SUPPORT_MIN_LEAD_MS))
 
+  // The fallback ignores turnaround at the home base, but never puts a land-only type on a carrier.
+  const fallbackType = pickAircraft(draft, coalition, support.task)
   const aircraftType =
     pickAircraft(draft, coalition, support.task, homeBase.name) ??
-    pickAircraft(draft, coalition, support.task)
+    (fallbackType && canOperateFromHomeBase(draft, coalition, homeBase.name, fallbackType)
+      ? fallbackType
+      : null)
   if (!aircraftType) return { ok: false, reason: `no aircraft ready for ${support.label}` }
 
   let flight: FlightPlanDescriptor

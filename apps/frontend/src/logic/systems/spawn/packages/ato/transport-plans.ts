@@ -2,7 +2,7 @@ import { config, schemas } from '@dcc/contracts'
 import * as z from 'zod'
 
 import { calculateDistance } from '@/logic/utils/calculate-distance'
-import { getCoalitionAirdromes, type SpawnContext } from '../common'
+import { canOperateFromHomeBase, getCoalitionAirdromes, type SpawnContext } from '../common'
 import { isAirdromeRecovering } from '../../../airport-capture'
 import type {
   Campaign,
@@ -39,20 +39,26 @@ export function makeRelocatePlan(
   const source = recovering.find((field) => !busy.has(field.name))
   if (!source) return null
 
-  let destination = open[0]!
-  let nearest = Number.POSITIVE_INFINITY
-  for (const field of open) {
-    const range = calculateDistance(source.position, field.position)
-    if (range >= nearest) continue
-    destination = field
-    nearest = range
-  }
-
   const aircraftType =
     pickAircraft(draft, coalition, 'CAP', source.name) ??
     pickAircraft(draft, coalition, 'Transport', source.name)
   if (!aircraftType) {
     pushRejection(rejected, 'relocate', 'no aircraft', source.name)
+    return null
+  }
+
+  // The flight is homed at the destination, so a land-based type must not pick a carrier.
+  let destination: (typeof open)[number] | undefined
+  let nearest = Number.POSITIVE_INFINITY
+  for (const field of open) {
+    if (!canOperateFromHomeBase(draft, coalition, field.name, aircraftType)) continue
+    const range = calculateDistance(source.position, field.position)
+    if (range >= nearest) continue
+    destination = field
+    nearest = range
+  }
+  if (!destination) {
+    pushRejection(rejected, 'relocate', 'no target', source.name)
     return null
   }
 

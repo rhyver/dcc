@@ -8,6 +8,13 @@ import {
 } from '@dcc/campaign'
 
 import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 
@@ -19,6 +26,11 @@ import type {
   ScenarioStep
 } from './start-campaign-options'
 import { formatFactionLabel } from './start-campaign-options'
+
+const carrierTypeOptions: { value: CarrierType; label: string }[] = [
+  { value: 'supercarrier', label: 'Supercarrier (DCS module)' },
+  { value: 'standard', label: 'Standard (free Stennis)' }
+]
 
 type AircraftRosterProps = {
   scenario: Scenario
@@ -206,6 +218,39 @@ export function AircraftRoster({
             {gpsNaturallyAvailable ? 'GPS is already available.' : 'Enable GPS for this campaign.'}
           </label>
         </div>
+        {carrierType !== undefined ? (
+          <div className="mb-3 flex items-center justify-between gap-3 text-xs text-synthwave-light/75">
+            <span id="carrier-type-label" className="shrink-0">
+              Carrier type
+            </span>
+            {/* Radix select: the native <select> popup did not open in the Electron window. */}
+            <Select
+              value={carrierType}
+              disabled={isCreatingCampaign}
+              onValueChange={(value) =>
+                onCarrierTypeChange(value === 'standard' ? 'standard' : 'supercarrier')
+              }
+            >
+              <SelectTrigger
+                aria-labelledby="carrier-type-label"
+                className="h-8 w-auto min-w-0 border-synthwave-purple/50 bg-synthwave-dark text-xs text-synthwave-cyan hover:border-synthwave-cyan/60 focus-visible:ring-synthwave-cyan/40"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="border-synthwave-purple/50 bg-synthwave-panel/95 text-white shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur">
+                {carrierTypeOptions.map((option) => (
+                  <SelectItem
+                    key={option.value}
+                    value={option.value}
+                    className="text-xs focus:bg-synthwave-cyan/15 focus:text-white"
+                  >
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
         {step === 'era' && !lockFactions ? (
           <Button
             type="button"
@@ -234,22 +279,6 @@ export function AircraftRoster({
             <Plus className="h-4 w-4" />
             New Faction
           </Button>
-        ) : null}
-        {carrierType !== undefined ? (
-          <label className="mb-3 flex items-center justify-between gap-3 text-xs text-synthwave-light/75">
-            <span className="shrink-0">Carrier type</span>
-            <select
-              value={carrierType}
-              disabled={isCreatingCampaign}
-              onChange={(event) =>
-                onCarrierTypeChange(event.target.value === 'standard' ? 'standard' : 'supercarrier')
-              }
-              className="min-w-0 rounded-md border border-synthwave-purple/50 bg-synthwave-dark px-2 py-1.5 text-synthwave-cyan focus-visible:outline-2 focus-visible:outline-synthwave-cyan disabled:opacity-50"
-            >
-              <option value="supercarrier">Supercarrier (DCS module)</option>
-              <option value="standard">Standard (free Stennis)</option>
-            </select>
-          </label>
         ) : null}
         <Button
           type="button"

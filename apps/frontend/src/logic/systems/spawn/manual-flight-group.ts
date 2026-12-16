@@ -21,8 +21,10 @@ import { getObjectivePosition } from '@/logic/utils/get-objective-position'
 import { calculateDistance } from '@/logic/utils/calculate-distance'
 import { getIadsEmitterTargets } from '@/logic/iads-emitter-targets'
 import {
+  canOperateFromHomeBase,
   getCoalitionAirdromes,
   getCoalitionCasHomeBases,
+  getCoalitionFarps,
   pickRandomAircraftType as pickRandomAircraftTypeFrom,
   resolveSpawnContext,
   selectCapPatrolAssignment,
@@ -317,7 +319,39 @@ function pickControllableAircraftTypeFrom(aircraftTypes: string[]): AircraftName
   return pickRandomAircraftTypeFrom(controllable.length > 0 ? controllable : aircraftTypes)
 }
 
+/**
+ * A manual plan whose aircraft can fly from its home base. The task builders pick the base and the
+ * type separately; when that lands a carrier with a type that cannot use it, plan again without
+ * carriers.
+ */
 function createManualSpawnPlan(
+  draft: Campaign,
+  coalition: Coalition,
+  task: FlightTask,
+  options: ManualFlightConstraints | ManualFlightTarget = {}
+): ManualSpawnPlan | null {
+  const plan = buildManualSpawnPlan(draft, coalition, task, options)
+  if (!plan || canOperateFromHomeBase(draft, coalition, plan.homeBase, plan.aircraftType)) {
+    return plan
+  }
+
+  const constraints: ManualFlightConstraints = 'id' in options ? { target: options } : options
+  const side = draft.coalitions[coalition]
+  const landBases = new Set(
+    [...side.airdromeNames, ...getCoalitionFarps(draft, coalition).map((farp) => farp.name)].filter(
+      (name) => !constraints.homeBases || constraints.homeBases.has(name)
+    )
+  )
+  const retry = buildManualSpawnPlan(draft, coalition, task, {
+    ...constraints,
+    homeBases: landBases
+  })
+  return retry && canOperateFromHomeBase(draft, coalition, retry.homeBase, retry.aircraftType)
+    ? retry
+    : null
+}
+
+function buildManualSpawnPlan(
   draft: Campaign,
   coalition: Coalition,
   task: FlightTask,

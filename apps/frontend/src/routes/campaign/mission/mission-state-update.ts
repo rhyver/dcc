@@ -464,6 +464,33 @@ function areAllClientAircraftTerminal(
   )
 }
 
+/** Attacks whose results the import already takes from DCS: buildings, ground units, SAMs, EWRs and ships. */
+const DCS_RESOLVED_ATTACK_TASKS: ReadonlySet<string> = new Set([
+  'Pinpoint Strike',
+  'Strategic Strike',
+  'CAS',
+  'DEAD',
+  'Antiship Strike'
+])
+
+/**
+ * A flight that was in the mission past its time on target has made its attack in DCS. The import
+ * applies those losses, so the campaign must not roll the attack again on the next tick. Road cuts
+ * and runway craters aren't reported by DCS, so those stay with the campaign.
+ */
+function isAttackResolvedByDcs(
+  flightGroup: Campaign['coalitions']['player']['flightGroups'][number],
+  missionTime: Date
+) {
+  return (
+    DCS_RESOLVED_ATTACK_TASKS.has(flightGroup.task) &&
+    flightGroup.target != null &&
+    flightGroup.target.type !== 'Road' &&
+    flightGroup.tot != null &&
+    flightGroup.tot.getTime() <= missionTime.getTime()
+  )
+}
+
 function applyToCoalition(
   draft: Campaign,
   coalition: Coalition,
@@ -501,6 +528,7 @@ function applyToCoalition(
     if (missionGroup) {
       flightGroup.position.x = missionGroup.x
       flightGroup.position.y = missionGroup.y
+      if (isAttackResolvedByDcs(flightGroup, draft.time)) flightGroup.targetDestroyed = true
     }
 
     const missionUnitsByName = createMissionUnitLookup(missionGroup)

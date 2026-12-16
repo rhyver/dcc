@@ -7,6 +7,7 @@ import { isSeadFlightGroup } from '../entities/sead-flight-group'
 import { isDeadFlightGroup } from '../entities/dead-flight-group'
 import { isCapFlightGroup } from '../entities/cap-flight-group'
 import { isCasFlightGroup } from '../entities/cas-flight-group'
+import { isTransportFlightGroup } from '../entities/transport-flight-group'
 import { FlightGroupFactory } from '../entities/flight-group-factory'
 import { logCombatAction } from '../simulation-log'
 import { debugLog } from '@/lib/debug'
@@ -169,6 +170,7 @@ export function updateFlightGroups(
     if (frozenFlightIds?.has(group.id)) continue
     if (group.aircrafts.length === 0) {
       failRecoveryFlight(draft, coalition, group)
+      if (isTransportFlightGroup(group)) group.loseCargo()
       finishedIds.add(group.id)
       continue
     }
@@ -183,6 +185,8 @@ export function updateFlightGroups(
         turnaround[key] = Math.max(turnaround[key] ?? 0, readyAt)
       }
       completeRecoveryFlight(draft, coalition, group)
+      // Spawning took the cargo from the source; a simulated landing hands it to the destination.
+      if (isTransportFlightGroup(group)) group.deliverCargo(draft, coalition)
       finishedIds.add(group.id)
       if (
         group.task === 'CAP' ||

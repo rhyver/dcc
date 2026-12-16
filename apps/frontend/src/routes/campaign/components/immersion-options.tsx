@@ -1,6 +1,7 @@
 import { resolveImmersion, type ImmersionSettings } from '@dcc/contracts'
 import { useSelector } from '@xstate/store/react'
 
+import { StepSlider } from '@/components/ui/step-slider'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { activeStore } from '@/stores/active'
@@ -48,25 +49,16 @@ export function ImmersionOptions({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className={cn('space-y-2', compact && 'text-xs')}>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-semibold uppercase tracking-[0.15em] text-white/50">
+      <div className="space-y-2 px-1.5">
+        <label htmlFor="immersion-road-traffic" className="block text-sm text-white">
           Road traffic
-        </span>
-        {trafficLevels.map((level) => (
-          <button
-            key={level.value}
-            type="button"
-            onClick={() => set({ civTraffic: level.value })}
-            className={cn(
-              'rounded border px-2 py-0.5 text-xs transition-colors',
-              immersion.civTraffic === level.value
-                ? 'border-synthwave-cyan/60 bg-synthwave-cyan/15 text-synthwave-cyan'
-                : 'border-white/15 text-white/60 hover:bg-white/5 hover:text-white'
-            )}
-          >
-            {level.label}
-          </button>
-        ))}
+        </label>
+        <StepSlider
+          id="immersion-road-traffic"
+          options={trafficLevels}
+          value={immersion.civTraffic}
+          onValueChange={(civTraffic) => set({ civTraffic })}
+        />
       </div>
       <div className={cn('grid gap-2', compact ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-1')}>
         {toggles.map((toggle) => (

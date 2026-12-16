@@ -337,6 +337,38 @@ function resolveTargetPosition(
     ?.position
 }
 
+/**
+ * The aimpoint of a SEAD, DEAD or CAS target that still exists on the enemy side. Unlike
+ * resolveTargetPosition it never falls back to an objective centre, which may be a friendly town
+ * by the time the mission is generated.
+ */
+function resolveLiveEnemyTargetPosition(
+  campaign: Campaign,
+  theatre: z.infer<typeof schemas.theatre>,
+  flightGroup: FlightGroup,
+  enemyKey: 'player' | 'opponent'
+) {
+  const targetId = flightGroup.target?.id
+  if (!targetId) return undefined
+  const enemy = campaign.coalitions[enemyKey]
+
+  const groundGroup = enemy.groundGroups.find((group) => group.id === targetId)
+  if (groundGroup) return groundGroup.position
+
+  const ewrGroup = enemy.ewrGroups?.find((group) => group.id === targetId && !group.destroyed)
+  if (ewrGroup) return ewrGroup.position
+
+  // SAM sites sit at their objective, which is still the enemy's while the site exists.
+  if (enemy.samGroups.some((group) => group.id === targetId && !group.destroyed)) {
+    return resolveTargetPosition(campaign, theatre, flightGroup)
+  }
+
+  const iadsSite = findGermanyIadsSite(targetId)
+  if (iadsSite) return { x: iadsSite.x, y: iadsSite.y }
+
+  return undefined
+}
+
 function pushPointBomb(
   tasks: z.infer<typeof schemas.dcs.task>[],
   position: { x: number; y: number }
@@ -1710,7 +1742,9 @@ export function addFlightGroups(
       const carrierPersistentUnit = carrierHome?.units?.find(
         (unit) => carrierUnit?.name === `NavalUnit-${carrierHome.id}-${unit.id}`
       )
-      if (carrierHome && (!carrierUnit || !aircraftDef.carrierCapable)) {
+      // Helicopters can use any deck, even when the data doesn't mark them carrier capable.
+      const canUseCarrier = aircraftDef.carrierCapable || aircraftDef.isHelicopter === true
+      if (carrierHome && (!carrierUnit || !canUseCarrier)) {
         // eslint-disable-next-line no-console -- invalid carrier assignments must be visible during mission generation
         console.warn(
           `Cannot place ${fg.callsign} at carrier base ${carrierHome.name}: ${!carrierUnit ? (needsCatapultCarrier ? 'compatible catapult carrier missing' : 'mission ship missing') : 'aircraft is not carrier capable'}`
@@ -2169,11 +2203,21 @@ export function addFlightGroups(
               }
             })
           } else {
-            const aimpoint = resolveTargetPosition(campaign, theatre, fg)
+            const aimpoint = resolveLiveEnemyTargetPosition(
+              campaign,
+              theatre,
+              fg,
+              key === 'player' ? 'opponent' : 'player'
+            )
             if (aimpoint) pushPointBomb(tasks, aimpoint)
           }
           if (fg.task === 'CAS') {
-            const aimpoint = resolveTargetPosition(campaign, theatre, fg) ?? {
+            const aimpoint = resolveLiveEnemyTargetPosition(
+              campaign,
+              theatre,
+              fg,
+              key === 'player' ? 'opponent' : 'player'
+            ) ?? {
               x: wp.position.x,
               y: wp.position.y
             }

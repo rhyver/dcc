@@ -589,7 +589,9 @@ describe('addFlightGroups carrier compatibility', () => {
     ['FA-18C_hornet', 'Stennis', 'standard', { channel: 12, band: 'X', callsign: 'CVN' }],
     ['F-14BU', 'Stennis', 'standard', { channel: 12, band: 'X', callsign: 'CVN' }],
     ['AV8BNA', 'LHA_Tarawa', 'standard', { channel: 11, band: 'X', callsign: 'LHA' }],
-    ['OH58D', 'LHA_Tarawa', 'supercarrier', { channel: 11, band: 'X', callsign: 'LHA' }]
+    ['OH58D', 'LHA_Tarawa', 'supercarrier', { channel: 11, band: 'X', callsign: 'LHA' }],
+    // Not marked carrierCapable in the data, but helicopters can use any deck.
+    ['Mi-8MT', 'LHA_Tarawa', 'standard', { channel: 11, band: 'X', callsign: 'LHA' }]
   ] as const)(
     'links %s to %s in a mixed carrier group',
     (aircraftType, shipType, carrierType, expectedTacan) => {
@@ -669,7 +671,9 @@ describe('addFlightGroups carrier compatibility', () => {
 
       const country = mission.coalition.blue.country?.[0]
       const emittedFlight =
-        aircraftType === 'OH58D' ? country?.helicopter?.group[0] : country?.plane?.group[0]
+        aircraftType === 'OH58D' || aircraftType === 'Mi-8MT'
+          ? country?.helicopter?.group[0]
+          : country?.plane?.group[0]
       expect(emittedFlight?.units[0]?.skill).toBe('Client')
       expect(emittedFlight?.units[0]?.type).toBe(aircraftType)
       expect(emittedFlight?.route?.points[0]?.type).toBe('TakeOffParking')
@@ -2007,6 +2011,31 @@ describe('addFlightGroups mission script config', () => {
         })
       })
     )
+  })
+
+  test('does not bomb the objective when a CAS target was destroyed before generation', () => {
+    const startTime = new Date('2026-01-01T00:00:00Z')
+    const mission = createMission()
+    const campaign = createCampaign(startTime)
+    const group = createTaskFlightGroup('blue-cas-gone', 'Enfield-1', startTime, 'CAS')
+    // The objective is the friendly town the destroyed column was threatening.
+    group.target = { id: 'ground-gone', type: 'Ground Group', objectiveId: 'Target Objective' }
+    campaign.coalitions.player.flightGroups = [group]
+    campaign.coalitions.opponent.flightGroups = []
+    campaign.coalitions.opponent.groundGroups = []
+
+    const result = addFlightGroups(mission, campaign, {
+      ...theatre,
+      objectives: [{ name: 'Target Objective', type: 'Frontline', position: { x: 3000, y: 3000 } }]
+    })
+
+    expect(result.isOk()).toBe(true)
+    const dcsGroup = mission.coalition.blue.country?.[0]?.plane?.group?.[0]
+    const tasks = getTaskEntries(
+      dcsGroup?.route?.points.find((point) => point.name === 'CAS')?.task as unknown
+    )
+    expect(tasks.some((task) => isRecord(task) && task.id === 'Bombing')).toBe(false)
+    expect(tasks).toContainEqual(expect.objectContaining({ id: 'EngageTargetsInZone' }))
   })
 
   test('orders Fighter Sweep flights to engage aircraft around the sweep point', () => {

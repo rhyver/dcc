@@ -2,7 +2,7 @@ import { config, resolveAirActivity, schemas } from '@dcc/contracts'
 import { getAircraftDefinitions } from '@dcc/data'
 
 import { hasAirframes } from '../../../air-order-of-battle'
-import { pickRandomAircraftType, type AirdromeSelection } from '../common'
+import { canOperateFromHomeBase, pickRandomAircraftType, type AirdromeSelection } from '../common'
 import { canSupportFlightLogistics, getNodeSupply } from '../../../update-supply'
 import { isAirdromeRecovering } from '../../../airport-capture'
 import type { Campaign, Coalition, FlightTask, FlightPlanDescriptor, AtoPackagePlan } from './types'
@@ -35,7 +35,11 @@ function readyAircraftTypes(
 ) {
   const types = getAvailableAircraftTypes(draft, coalition, task)
   if (!homeBase) return types
-  return types.filter((type) => !aircraftIsTurning(draft, coalition, homeBase, type))
+  return types.filter(
+    (type) =>
+      canOperateFromHomeBase(draft, coalition, homeBase, type) &&
+      !aircraftIsTurning(draft, coalition, homeBase, type)
+  )
 }
 
 export function hasAircraft(draft: Campaign, coalition: Coalition, task: FlightTask) {

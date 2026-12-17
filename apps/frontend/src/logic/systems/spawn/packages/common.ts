@@ -89,13 +89,35 @@ export function getCoalitionFarps(draft: Campaign, coalition: Coalition): Airdro
     }))
 }
 
+/**
+ * Whether an aircraft type can fly from a home base. A carrier only takes carrier-capable aircraft
+ * and helicopters; mission generation drops any other flight homed on one.
+ */
+export function canOperateFromHomeBase(
+  draft: Campaign,
+  coalition: Coalition,
+  homeBaseName: string,
+  aircraftType: string
+): boolean {
+  const isCarrier = (draft.coalitions[coalition].navalGroups ?? []).some(
+    (group) => group.id === homeBaseName && group.role === 'carrier'
+  )
+  if (!isCarrier) return true
+  const aircraft = getAircraftDefinition(aircraftType)
+  // Helicopters can land on any deck; generate-miz applies the same rule.
+  return aircraft != null && (aircraft.carrierCapable || aircraft.isHelicopter === true)
+}
+
+/** Airfields and carriers the aircraft type can fly from, plus FARPs for helicopters. */
 export function getCoalitionCasHomeBases(
   draft: Campaign,
   theatre: Theatre,
   coalition: Coalition,
   aircraftType: AircraftName
 ): AirdromeSelection[] {
-  const airdromes = getCoalitionAirdromes(draft, theatre, coalition)
+  const airdromes = getCoalitionAirdromes(draft, theatre, coalition).filter((base) =>
+    canOperateFromHomeBase(draft, coalition, base.name, aircraftType)
+  )
   return getAircraftDefinition(aircraftType)?.isHelicopter === true
     ? [...airdromes, ...getCoalitionFarps(draft, coalition)]
     : airdromes

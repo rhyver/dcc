@@ -4,7 +4,9 @@ import type * as z from 'zod'
 
 import { FlightGroup } from '../entities/flight-group'
 import { calculateDistance } from '../utils/calculate-distance'
+import { hasFlightGroupTakenOff } from '../entities/flight-status'
 import {
+  canOperateFromHomeBase,
   getCoalitionAirdromes,
   getCoalitionFarps,
   type AirdromeSelection
@@ -47,7 +49,8 @@ function findNearestReachableHomeBase(
 }
 
 /**
- * Moves CAS flights between FARPs and airbases when the aircraft category changes.
+ * Moves CAS flights between FARPs and airbases when the aircraft category changes, and moves any
+ * flight off a carrier when the new type cannot fly from one.
  * Returns false when the override would leave the flight without a valid departure base.
  */
 export function rehomeCasForAircraftChange(
@@ -61,13 +64,16 @@ export function rehomeCasForAircraftChange(
   const previousAircraft = previousAircraftType
     ? getAircraftDefinition(previousAircraftType)
     : undefined
+  const keepsHomeBase = canOperateFromHomeBase(campaign, coalition, group.homeBase, aircraftType)
   if (
-    aircraft?.isHelicopter == null ||
-    previousAircraft?.isHelicopter == null ||
-    aircraft.isHelicopter === previousAircraft.isHelicopter
+    keepsHomeBase &&
+    (aircraft?.isHelicopter == null ||
+      previousAircraft?.isHelicopter == null ||
+      aircraft.isHelicopter === previousAircraft.isHelicopter)
   ) {
     return true
   }
+  if (!aircraft) return false
 
   const theatre = getCampaignTheatre(campaign)
   if (!theatre) return false
@@ -79,7 +85,9 @@ export function rehomeCasForAircraftChange(
     missionWaypoints[0]?.position
   if (!targetPosition) return false
 
-  const airdromes = getCoalitionAirdromes(campaign, theatre, coalition)
+  const airdromes = getCoalitionAirdromes(campaign, theatre, coalition).filter((candidate) =>
+    canOperateFromHomeBase(campaign, coalition, candidate.name, aircraftType)
+  )
   const currentAirdrome = airdromes.find((candidate) => candidate.name === group.homeBase)
   const homeBase =
     group.task === 'CAS' && aircraft.isHelicopter
@@ -115,4 +123,63 @@ export function rehomeCasForAircraftChange(
   }
   group.tot = FlightGroup.calculateTot(group.flightplan)
   return true
+}
+
+/**
+ * Older planners homed land-based types (an F-5E, say) on carriers, and mission generation drops
+ * such flights. Flights still on deck get a route from the nearest airfield they can use; airborne
+ * ones keep their route and recover to that airfield instead.
+ */
+export function moveLandAircraftOffCarriers(campaign: Campaign): void {
+  const theatre = getCampaignTheatre(campaign)
+  if (!theatre) return
+
+  for (const coalition of ['player', 'opponent'] as const) {
+    const side = campaign.coalitions[coalition]
+    for (const group of side.flightGroups) {
+      const aircraftType = group.aircrafts[0]?.aircraftName
+      if (!aircraftType) continue
+      if (canOperateFromHomeBase(campaign, coalition, group.homeBase, aircraftType)) continue
+
+      const airfields = getCoalitionAirdromes(campaign, theatre, coalition).filter((candidate) =>
+        canOperateFromHomeBase(campaign, coalition, candidate.name, aircraftType)
+      )
+      const reference = group.position
+      const nearest = [...airfields].sort(
+        (left, right) =>
+          calculateDistance(left.position, reference) - calculateDistance(right.position, reference)
+      )[0]
+      if (!nearest) continue
+
+      if (!hasFlightGroupTakenOff(group, campaign.time)) {
+        const missionWaypoints = getMissionWaypoints(group)
+        const targetPosition =
+          missionWaypoints.find((waypoint) => waypoint.name === 'Target')?.position ??
+          missionWaypoints.find((waypoint) => waypoint.type === 'Task')?.position ??
+          missionWaypoints[0]?.position ??
+          nearest.position
+        const previousFlightplan = group.flightplan
+        const rebuiltFlightplan = FlightGroup.createFlightPlan(
+          nearest.position,
+          targetPosition,
+          missionWaypoints,
+          new Date(previousFlightplan.startTime),
+          nearest.runwayAngle,
+          getAircraftDefinition(aircraftType)?.isHelicopter ?? false
+        )
+        group.position = nearest.position
+        group.flightplan = {
+          ...rebuiltFlightplan,
+          id: previousFlightplan.id,
+          originalStartTime: previousFlightplan.originalStartTime
+        }
+        group.tot = FlightGroup.calculateTot(group.flightplan)
+      } else {
+        for (const waypoint of group.flightplan.waypoints) {
+          if (waypoint.name === 'Landing') waypoint.position = { ...nearest.position }
+        }
+      }
+      group.homeBase = nearest.name
+    }
+  }
 }

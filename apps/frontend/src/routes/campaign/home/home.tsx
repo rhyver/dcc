@@ -20,7 +20,6 @@ import {
 } from 'lucide-react'
 import React from 'react'
 import * as ScrollAreaPrimitive from '@radix-ui/react-scroll-area'
-import { Tabs } from 'radix-ui'
 import { useSelector } from '@xstate/store/react'
 import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -43,9 +42,6 @@ import { activeStore } from '@/stores/active'
 import { uiStore } from '@/stores/ui'
 import { coreClient, orpc } from '@/lib/orpc'
 import { Clock } from './clock'
-import { BriefingAssistSettings } from './briefing-assist-settings'
-import { BriefingWorldSettings } from './briefing-world-settings'
-import { BriefingCullingSettings } from './briefing-culling-settings'
 import { ActiveFlightGroups } from './active-flight-groups'
 import { AtoPackageBoard } from './ato-package-board'
 import { LogisticsOverview } from './logistics-overview'
@@ -56,7 +52,7 @@ import { CareerSidebar } from './career-sidebar'
 import { CAUCASUS_DETAIL_MAX_ZOOM } from './offline-map-style'
 
 const campaignData = {
-  name: 'Mission Briefing',
+  name: 'Campaign Briefing',
   description:
     'A daring raid on a heavily fortified enemy airbase. Intelligence suggests they are preparing a large-scale offensive. Your mission: cripple their air power before they can launch.',
   windSpeed: '15 knots',
@@ -398,11 +394,11 @@ export function Home() {
                 size="sm"
                 className="tactical-button h-10 rounded-md px-4 text-secondary"
                 aria-expanded={isBriefingOpen}
-                aria-controls={isBriefingOpen ? 'campaign-mission-briefing' : undefined}
+                aria-controls={isBriefingOpen ? 'campaign-briefing' : undefined}
                 onClick={() => setIsBriefingOpen(!isBriefingOpen)}
               >
                 <Info className="h-4 w-4 text-synthwave-pink" />
-                <span className="retro-font text-xs">Mission Briefing</span>
+                <span className="retro-font text-xs">Campaign Briefing</span>
               </Button>
               {isCareer ? (
                 <Button
@@ -515,7 +511,7 @@ export function Home() {
         {/* Briefing Content - drops down from top bar */}
         {isBriefingOpen && (
           <Card
-            id="campaign-mission-briefing"
+            id="campaign-briefing"
             className="tactical-panel pointer-events-auto absolute left-4 mt-2 w-[min(400px,calc(100vw-2rem))] rounded-md p-3 text-synthwave-light backdrop-blur-md"
           >
             <div className="mb-1 flex min-h-9 items-center justify-between gap-3">
@@ -526,69 +522,37 @@ export function Home() {
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Close mission briefing"
+                aria-label="Close campaign briefing"
                 className="h-7 w-7 shrink-0 text-secondary hover:bg-synthwave-pink/10 hover:text-synthwave-pink"
                 onClick={() => setIsBriefingOpen(false)}
               >
                 <X className="h-4 w-4" />
               </Button>
             </div>
-            <Tabs.Root defaultValue="overview">
-              <Tabs.List
-                aria-label="Mission briefing"
-                className="mb-3 flex gap-3 border-b border-white/10"
-              >
-                {[
-                  { id: 'overview', label: 'Overview' },
-                  { id: 'options', label: 'Mission Options' }
-                ].map(({ id, label }) => (
-                  <Tabs.Trigger
-                    key={id}
-                    value={id}
-                    className="border-b-2 border-transparent px-2 py-1.5 text-xs text-secondary hover:text-white focus-visible:outline-2 focus-visible:outline-synthwave-cyan data-[state=active]:border-synthwave-cyan data-[state=active]:text-synthwave-cyan"
-                  >
-                    {label}
-                  </Tabs.Trigger>
+            <div className="synthwave-scrollbar max-h-[min(400px,55dvh)] space-y-4 overflow-y-auto pr-1">
+              <div className="space-y-3 text-sm leading-relaxed text-secondary/80">
+                {briefingParagraphs.map((paragraph, index) => (
+                  <p key={index}>{paragraph}</p>
                 ))}
-              </Tabs.List>
-              <Tabs.Content
-                value="overview"
-                className="synthwave-scrollbar max-h-[min(400px,55dvh)] space-y-4 overflow-y-auto pr-1"
-              >
-                <div className="space-y-3 text-sm leading-relaxed text-secondary/80">
-                  {briefingParagraphs.map((paragraph, index) => (
-                    <p key={index}>{paragraph}</p>
-                  ))}
-                </div>
+              </div>
 
-                <div>
-                  <div className="mb-2 flex items-center justify-between">
-                    <h4 className="retro-font text-xs font-medium uppercase text-primary">
-                      Primary Objectives
-                    </h4>
-                    <span className="text-xs text-secondary">
-                      {primaryObjectives.length} Targets
-                    </span>
-                  </div>
-                  <ul className="space-y-2 text-sm">
-                    {primaryObjectives.map((objective, index) => (
-                      <li key={index} className="tactical-inset flex items-start gap-2 rounded p-2">
-                        <Target className="mt-0.5 h-4 w-4 shrink-0 text-synthwave-pink" />
-                        <span>{formatPrimaryObjective(objective)}</span>
-                      </li>
-                    ))}
-                  </ul>
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <h4 className="retro-font text-xs font-medium uppercase text-primary">
+                    Primary Objectives
+                  </h4>
+                  <span className="text-xs text-secondary">{primaryObjectives.length} Targets</span>
                 </div>
-              </Tabs.Content>
-              <Tabs.Content
-                value="options"
-                className="synthwave-scrollbar max-h-[min(400px,55dvh)] space-y-3 overflow-y-auto pr-1"
-              >
-                <BriefingWorldSettings />
-                <BriefingCullingSettings />
-                <BriefingAssistSettings />
-              </Tabs.Content>
-            </Tabs.Root>
+                <ul className="space-y-2 text-sm">
+                  {primaryObjectives.map((objective, index) => (
+                    <li key={index} className="tactical-inset flex items-start gap-2 rounded p-2">
+                      <Target className="mt-0.5 h-4 w-4 shrink-0 text-synthwave-pink" />
+                      <span>{formatPrimaryObjective(objective)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </Card>
         )}
       </div>

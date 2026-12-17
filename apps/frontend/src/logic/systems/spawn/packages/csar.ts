@@ -6,7 +6,7 @@ import { hasAirframes } from '../../air-order-of-battle'
 import { CsarFlightGroup } from '@/logic/entities/csar-flight-group'
 import { calculateDistance } from '@/logic/utils/calculate-distance'
 
-import { getCoalitionAirdromes, getCoalitionFarps, resolveSpawnContext } from './common'
+import { getCoalitionCasHomeBases, resolveSpawnContext } from './common'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type Coalition = z.infer<typeof schemas.coalition>
@@ -73,8 +73,7 @@ export function spawnCsar(draft: Campaign, coalition: Coalition): void {
   const aircraftType = selectCsarAircraft(draft, coalition)
   if (!aircraftType) return
 
-  const farps = getCoalitionFarps(draft, coalition)
-  const homeBase = [...getCoalitionAirdromes(draft, context.theatre, coalition), ...farps]
+  const homeBase = getCoalitionCasHomeBases(draft, context.theatre, coalition, aircraftType)
     .filter(
       (candidate) =>
         calculateDistance(candidate.position, pilot.position) <= config.packages.CSAR.maxDistance

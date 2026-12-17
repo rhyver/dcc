@@ -1,7 +1,6 @@
 import { config, schemas } from '@dcc/contracts'
 import {
   findGermanyIadsSite,
-  getAircraftDefinition,
   getCareerAircraft,
   getSamSitePosition,
   isGermanyIadsSamDestroyed,
@@ -21,7 +20,6 @@ import {
 import { logCampaignAction } from '@/logic/simulation-log'
 import { calculateDistance } from '@/logic/utils/calculate-distance'
 import {
-  getCoalitionAirdromes,
   getCoalitionCasHomeBases,
   type AirdromeSelection
 } from '@/logic/systems/spawn/packages/common'
@@ -152,7 +150,6 @@ function nearestHomeBase(
   aircraftType: z.infer<typeof schemas.dcs.aircraftName>,
   targetPosition: Position
 ): AirdromeSelection | null {
-  const isHelicopter = getAircraftDefinition(aircraftType)?.isHelicopter ?? false
   const readyCareerLocations = draft.career
     ? new Set(
         draft.career.airframes
@@ -162,9 +159,8 @@ function nearestHomeBase(
           .map((airframe) => airframe.location)
       )
     : null
-  const allBases = isHelicopter
-    ? getCoalitionCasHomeBases(draft, theatre, 'player', aircraftType)
-    : getCoalitionAirdromes(draft, theatre, 'player')
+  // Adds FARPs for helicopters and leaves out carriers the type cannot fly from.
+  const allBases = getCoalitionCasHomeBases(draft, theatre, 'player', aircraftType)
   const bases =
     readyCareerLocations && readyCareerLocations.size > 0
       ? allBases.filter((base) => readyCareerLocations.has(base.name))

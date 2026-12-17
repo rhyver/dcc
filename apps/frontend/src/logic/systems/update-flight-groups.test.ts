@@ -470,4 +470,65 @@ describe('updateFlightGroups', () => {
       campaignTime.getTime() + 60 * 60 * 1000
     )
   })
+
+  test('a simulated transport landing delivers its cargo to the destination node', () => {
+    const campaign = createCampaign()
+    campaign.coalitions.player.supplyNodes = {
+      Depot: {
+        current: 70,
+        max: 100,
+        consumptionRate: 0,
+        productionRate: 0,
+        status: 'adequate'
+      }
+    }
+    campaign.coalitions.player.flightGroups = [
+      {
+        ...createLandedStrategicStrike(),
+        id: 'transport-1',
+        task: 'Transport',
+        callsign: 'Hauler-1',
+        aircrafts: [{ id: 'transport-1-1', unitName: 'Hauler-1-1', aircraftName: 'C-130' }],
+        sourceNode: 'Home',
+        destinationNode: 'Depot',
+        cargoAmount: 40,
+        cargoStatus: 'loaded'
+      }
+    ]
+
+    updateFlightGroups(campaign, 'player')
+
+    expect(campaign.coalitions.player.flightGroups).toHaveLength(0)
+    // Capped at the node's capacity.
+    expect(campaign.coalitions.player.supplyNodes.Depot?.current).toBe(100)
+  })
+
+  test('a transport delivered in DCS is not credited again when it lands', () => {
+    const campaign = createCampaign()
+    campaign.coalitions.player.supplyNodes = {
+      Depot: {
+        current: 10,
+        max: 100,
+        consumptionRate: 0,
+        productionRate: 0,
+        status: 'critical'
+      }
+    }
+    campaign.coalitions.player.flightGroups = [
+      {
+        ...createLandedStrategicStrike(),
+        id: 'transport-1',
+        task: 'Transport',
+        callsign: 'Hauler-1',
+        aircrafts: [{ id: 'transport-1-1', unitName: 'Hauler-1-1', aircraftName: 'C-130' }],
+        destinationNode: 'Depot',
+        cargoAmount: 40,
+        cargoStatus: 'delivered'
+      }
+    ]
+
+    updateFlightGroups(campaign, 'player')
+
+    expect(campaign.coalitions.player.supplyNodes.Depot?.current).toBe(10)
+  })
 })

@@ -476,6 +476,71 @@ describe('applyMissionStateUpdate flight group cleanup', () => {
   })
 })
 
+describe('applyMissionStateUpdate attacks flown in DCS', () => {
+  function createStrike(id: string, callsign: string, targetType = 'Structure'): FlightGroup {
+    return {
+      ...createFlightGroup({ id, callsign, startTime: new Date('2026-01-01T11:50:00.000Z') }),
+      task: 'Pinpoint Strike',
+      target: { id: `${id}-target`, type: targetType, objectiveId: 'Gali' },
+      tot: new Date('2026-01-01T12:15:00.000Z')
+    }
+  }
+
+  test('marks an attack resolved when the flight was in the mission past its TOT', () => {
+    const campaign = createCampaign()
+    campaign.coalitions.player.flightGroups = [
+      createStrike('strike-1', 'Colt-1'),
+      // Culled from the mission: the campaign still has to resolve it.
+      createStrike('strike-2', 'Colt-2'),
+      // DCS doesn't report road cuts, so the campaign keeps those.
+      createStrike('strike-3', 'Colt-3', 'Road')
+    ]
+    const airborne = [
+      { unitNumber: 1, inAir: true },
+      { unitNumber: 2, inAir: true }
+    ]
+
+    const updated = applyMissionStateUpdate(
+      campaign,
+      createMissionState({
+        groupPositions: {
+          blue: {
+            aircraft: [
+              aircraftPositionGroup('Colt-1', airborne),
+              aircraftPositionGroup('Colt-3', airborne)
+            ]
+          }
+        }
+      })
+    )
+
+    const [flown, culled, road] = updated.coalitions.player.flightGroups
+    expect(flown?.targetDestroyed).toBe(true)
+    expect(culled?.targetDestroyed).toBeUndefined()
+    expect(road?.targetDestroyed).toBeUndefined()
+  })
+
+  test('leaves an attack whose TOT is after the mission ended to the campaign', () => {
+    const campaign = createCampaign()
+    const strike = createStrike('strike-1', 'Colt-1')
+    strike.tot = new Date('2026-01-01T12:45:00.000Z')
+    campaign.coalitions.player.flightGroups = [strike]
+
+    const updated = applyMissionStateUpdate(
+      campaign,
+      createMissionState({
+        groupPositions: {
+          blue: {
+            aircraft: [aircraftPositionGroup('Colt-1', [{ unitNumber: 1, inAir: true }])]
+          }
+        }
+      })
+    )
+
+    expect(updated.coalitions.player.flightGroups[0]?.targetDestroyed).toBeUndefined()
+  })
+})
+
 describe('applyMissionStateUpdate culling manifest', () => {
   test('preserves omitted ground groups instead of treating them as destroyed', () => {
     const campaign = createCampaign()

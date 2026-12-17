@@ -83,7 +83,10 @@ export class TransportFlightGroup extends FlightGroup {
 
     const destinationSupply = getNodeSupply(draft, coalition, this._data.destinationNode)
     if (destinationSupply) {
-      destinationSupply.current += this._data.cargoAmount
+      destinationSupply.current = Math.min(
+        destinationSupply.max,
+        destinationSupply.current + this._data.cargoAmount
+      )
       this._data.cargoStatus = 'delivered'
 
       debugLog(

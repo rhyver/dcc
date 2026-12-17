@@ -51,7 +51,10 @@ import {
   applyFlightGroupClientCount,
   removeUnusedClientAircraft
 } from '@/logic/systems/client-slots'
-import { rehomeCasForAircraftChange } from '@/logic/systems/rehome-farp-cas'
+import {
+  moveLandAircraftOffCarriers,
+  rehomeCasForAircraftChange
+} from '@/logic/systems/rehome-farp-cas'
 
 const initialState: z.infer<typeof schemas.campaign.campaign> = {
   time: new Date(),
@@ -448,6 +451,7 @@ function migrateLoadedCampaign(campaign: Campaign): Campaign {
     ensureCatapultCarriersForFlightGroups(draft, (aircraftName) =>
       getAircraftDefinitions().find((aircraft) => aircraft.name === aircraftName)
     )
+    moveLandAircraftOffCarriers(draft)
     const scenario = scenarios.find((entry) => entry.id === draft.scenarioId)
     const theatre = scenario
       ? theatres.find((entry) => entry.name === scenario.theatreName)

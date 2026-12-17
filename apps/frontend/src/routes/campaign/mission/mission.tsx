@@ -10,20 +10,11 @@ import type * as z from 'zod'
 
 import { activeStore, resetFlightGroupClientSelections } from '@/stores/active'
 import { hasFlightGroupTakenOff } from '@/logic/entities/flight-status'
-import {
-  aircraftCullingRadius,
-  cullingRadius,
-  longRangeSamMinRangeMeters,
-  resolveAircraftCullingRadiusMeters,
-  resolveCullingRadiusMeters,
-  resolveSamCullingRadiusMeters,
-  samCullingRadius
-} from '@dcc/contracts'
 import { coreClient, orpc } from '@/lib/orpc'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { StepSlider } from '@/components/ui/step-slider'
 import { Switch } from '@/components/ui/switch'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import { getTaskAircraftTypeOptions } from '@/lib/aircraft-display'
 
@@ -33,7 +24,8 @@ import { canImportMissionState, isCurrentMissionState } from '@/logic/mission-st
 import { applyLiveSortie } from '@/logic/live-sortie'
 import { applyMissionStateUpdate } from './mission-state-update'
 import { ImmersionOptions } from '../components/immersion-options'
-import { AirActivityOptions } from '../components/air-activity-options'
+import { PlacementOptions } from '../components/placement-options'
+import { WorldOptions } from '../components/world-options'
 import { PackageSupport } from './package-support'
 import { WeatherBriefing } from './weather-briefing'
 import { applyCareerMission } from '@/logic/career/apply-career-mission'
@@ -56,8 +48,27 @@ const dcsAssistSwitches = [
     description: 'Fly without weapon limits'
   },
   { key: 'immortal', label: 'Invulnerability', description: 'Prevent damage to your aircraft' },
-  { key: 'miniHud', label: 'Mini HUD', description: 'Flight cues for Flaming Cliffs aircraft' }
-] as const
+  { key: 'miniHud', label: 'Mini HUD', description: 'Flight cues for Flaming Cliffs aircraft' },
+  { key: 'easyFlight', label: 'Easy Flight', description: 'Relaxed handling and envelope' },
+  { key: 'radioAssist', label: 'Radio Assist', description: 'Launch and threat callouts' },
+  {
+    key: 'crashRecover',
+    label: 'Crash Recover',
+    description: 'Respawn after a crash or eject',
+    // DCS permits crash recovery unless the mission turns it off.
+    defaultOn: true
+  },
+  {
+    key: 'unrestrictedSatnav',
+    label: 'Unrestricted SATNAV',
+    description: 'GPS on every capable airframe'
+  }
+] as const satisfies readonly {
+  key: Exclude<keyof DcsCheats, 'labels'>
+  label: string
+  description: string
+  defaultOn?: boolean
+}[]
 
 const unitLabelOptions: { value: NonNullable<DcsCheats['labels']>; label: string }[] = [
   { value: 'none', label: 'Off' },
@@ -86,91 +97,6 @@ const aiWingmanSpawnOptions: { value: AiWingmanSpawn; label: string }[] = [
   { value: 'landOnly', label: 'Land only' },
   { value: 'always', label: 'Always' }
 ]
-
-function StepSlider<T extends string>({
-  id,
-  options,
-  value,
-  onValueChange,
-  disabled,
-  describedBy
-}: {
-  id: string
-  options: readonly { value: T; label: string }[]
-  value: T
-  onValueChange: (value: T) => void
-  disabled?: boolean
-  describedBy?: string
-}) {
-  const selectedIndex = Math.max(
-    0,
-    options.findIndex((option) => option.value === value)
-  )
-  const lastIndex = options.length - 1
-
-  return (
-    <div className={cn('space-y-1', disabled && 'opacity-40')}>
-      <div className="relative h-5">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-2 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/10"
-        >
-          <div
-            className="h-full rounded-full bg-primary/30"
-            style={{ width: `${(selectedIndex / lastIndex) * 100}%` }}
-          />
-          {options.map((option, index) => (
-            <span
-              key={option.value}
-              className={cn(
-                'absolute top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full',
-                index <= selectedIndex ? 'bg-primary/60' : 'bg-[#6b4767]'
-              )}
-              style={{ left: `${(index / lastIndex) * 100}%` }}
-            />
-          ))}
-        </div>
-        <input
-          id={id}
-          type="range"
-          min={0}
-          max={lastIndex}
-          step={1}
-          value={selectedIndex}
-          disabled={disabled}
-          aria-describedby={describedBy}
-          aria-valuetext={options[selectedIndex]?.label}
-          onChange={(event) => {
-            const option = options[Number(event.target.value)]
-            if (option) onValueChange(option.value)
-          }}
-          className="step-slider relative h-5 w-full cursor-pointer disabled:cursor-not-allowed"
-        />
-      </div>
-      <div aria-hidden="true" className="relative h-4 text-[10px]">
-        {options.map((option, index) => (
-          <span
-            key={option.value}
-            className={cn(
-              'absolute -translate-x-1/2 whitespace-nowrap text-white/40 first:translate-x-0 last:-translate-x-full',
-              index === selectedIndex && 'font-medium text-primary'
-            )}
-            style={{
-              left:
-                index === 0
-                  ? '0%'
-                  : index === lastIndex
-                    ? '100%'
-                    : `calc(${(index / lastIndex) * 100}% + ${8 - (index / lastIndex) * 16}px)`
-            }}
-          >
-            {option.label}
-          </span>
-        ))}
-      </div>
-    </div>
-  )
-}
 
 function formatTargetOutcome(progress: { destroyed: number; total: number }): TargetOutcome {
   const total = Math.max(1, progress.total)
@@ -435,23 +361,6 @@ export function Mission() {
     activeStore,
     (state) => state.context.campaignParams?.aiWingmanSpawn ?? 'landOnly'
   )
-  const culling = useSelector(activeStore, (state) => state.context.campaignParams?.culling ?? true)
-  const cullingRadiusMeters = useSelector(
-    activeStore,
-    (state) => state.context.campaignParams?.cullingRadius
-  )
-  const cullingRadiusKm = resolveCullingRadiusMeters(cullingRadiusMeters) / 1000
-  const cullingAircraftRadiusMeters = useSelector(
-    activeStore,
-    (state) => state.context.campaignParams?.cullingAircraftRadius
-  )
-  const cullingAircraftRadiusKm =
-    resolveAircraftCullingRadiusMeters(cullingAircraftRadiusMeters) / 1000
-  const cullingSamRadiusMeters = useSelector(
-    activeStore,
-    (state) => state.context.campaignParams?.cullingSamRadius
-  )
-  const cullingSamRadiusKm = resolveSamCullingRadiusMeters(cullingSamRadiusMeters) / 1000
   const enemySkill = useSelector(
     activeStore,
     (state) => state.context.campaignParams?.enemySkill ?? 'default'
@@ -787,73 +696,6 @@ export function Mission() {
                         </div>
                         <div className="space-y-2 rounded-lg border border-synthwave-pink/20 bg-synthwave-pink/5 p-3">
                           <div>
-                            <div className="text-sm font-medium text-white">Enemy AI skill</div>
-                            <div className="text-sm text-white/40">
-                              DCS skill for every enemy aircraft, SAM, ground unit and ship. Random
-                              lets DCS roll each unit separately
-                            </div>
-                          </div>
-                          <ToggleGroup
-                            type="single"
-                            value={enemySkill}
-                            variant="outline"
-                            size="sm"
-                            aria-label="Enemy AI skill"
-                            onValueChange={(value) => {
-                              if (!value) return
-                              activeStore.send({
-                                type: 'setEnemySkill',
-                                enemySkill: value === 'default' ? undefined : (value as EnemySkill)
-                              })
-                            }}
-                            className="flex-wrap justify-start"
-                          >
-                            <ToggleGroupItem
-                              value="default"
-                              aria-label="Keep the generator defaults per unit"
-                              className="border-synthwave-pink/25 bg-transparent text-white/55 hover:bg-synthwave-pink/10 hover:text-white data-[state=on]:bg-synthwave-pink/20 data-[state=on]:text-synthwave-pink-soft"
-                            >
-                              Default
-                            </ToggleGroupItem>
-                            <ToggleGroupItem
-                              value="Average"
-                              aria-label="Every enemy AI at Average skill"
-                              className="border-synthwave-pink/25 bg-transparent text-white/55 hover:bg-synthwave-pink/10 hover:text-white data-[state=on]:bg-synthwave-pink/20 data-[state=on]:text-synthwave-pink-soft"
-                            >
-                              Average
-                            </ToggleGroupItem>
-                            <ToggleGroupItem
-                              value="Good"
-                              aria-label="Every enemy AI at Good skill"
-                              className="border-synthwave-pink/25 bg-transparent text-white/55 hover:bg-synthwave-pink/10 hover:text-white data-[state=on]:bg-synthwave-pink/20 data-[state=on]:text-synthwave-pink-soft"
-                            >
-                              Good
-                            </ToggleGroupItem>
-                            <ToggleGroupItem
-                              value="High"
-                              aria-label="Every enemy AI at High skill"
-                              className="border-synthwave-pink/25 bg-transparent text-white/55 hover:bg-synthwave-pink/10 hover:text-white data-[state=on]:bg-synthwave-pink/20 data-[state=on]:text-synthwave-pink-soft"
-                            >
-                              High
-                            </ToggleGroupItem>
-                            <ToggleGroupItem
-                              value="Excellent"
-                              aria-label="Every enemy AI at Excellent skill"
-                              className="border-synthwave-pink/25 bg-transparent text-white/55 hover:bg-synthwave-pink/10 hover:text-white data-[state=on]:bg-synthwave-pink/20 data-[state=on]:text-synthwave-pink-soft"
-                            >
-                              Excellent
-                            </ToggleGroupItem>
-                            <ToggleGroupItem
-                              value="Random"
-                              aria-label="DCS rolls a random skill for each enemy AI unit"
-                              className="border-synthwave-pink/25 bg-transparent text-white/55 hover:bg-synthwave-pink/10 hover:text-white data-[state=on]:bg-synthwave-pink/20 data-[state=on]:text-synthwave-pink-soft"
-                            >
-                              Random
-                            </ToggleGroupItem>
-                          </ToggleGroup>
-                        </div>
-                        <div className="space-y-2 rounded-lg border border-synthwave-pink/20 bg-synthwave-pink/5 p-3">
-                          <div>
                             <div className="text-sm font-medium text-white">Immersion</div>
                             <div className="text-sm text-white/40">
                               Ambient life around you; it follows the culling bands
@@ -861,7 +703,8 @@ export function Mission() {
                           </div>
                           <ImmersionOptions />
                         </div>
-                        <AirActivityOptions />
+                        <PlacementOptions />
+                        <WorldOptions />
                         <div className="overflow-hidden rounded-lg border border-synthwave-pink/20 bg-synthwave-pink/5">
                           <button
                             type="button"
@@ -874,7 +717,7 @@ export function Mission() {
                                 Advanced Mission Options
                               </div>
                               <div className="text-sm text-white/40">
-                                AI difficulty, wingmen, performance, and mission support
+                                AI difficulty, wingmen and mission support
                               </div>
                             </div>
                             <ChevronDown
@@ -964,117 +807,6 @@ export function Mission() {
                                     activeStore.send({
                                       type: 'setAiWingmanSpawn',
                                       aiWingmanSpawn: value
-                                    })
-                                  }
-                                />
-                              </div>
-                              <div className="flex items-center justify-between gap-3">
-                                <div>
-                                  <div className="text-sm font-medium text-white">Culling</div>
-                                  <div className="text-sm text-white/40">
-                                    Off by default. When on, only the flight you are flying keeps a
-                                    corridor around its route
-                                  </div>
-                                </div>
-                                <Switch
-                                  checked={!!culling}
-                                  onCheckedChange={(checked) =>
-                                    activeStore.send({ type: 'setCulling', culling: checked })
-                                  }
-                                />
-                              </div>
-                              <div className={cn('space-y-2', !culling && 'opacity-50')}>
-                                <div className="flex items-center justify-between gap-3">
-                                  <div>
-                                    <div className="text-sm font-medium text-white">
-                                      Waypoint radius
-                                    </div>
-                                    <div className="text-sm text-white/40">
-                                      Width of the corridor around your route line
-                                    </div>
-                                  </div>
-                                  <span className="text-sm text-white/80">
-                                    {cullingRadiusKm} km
-                                  </span>
-                                </div>
-                                <input
-                                  type="range"
-                                  min={cullingRadius.minMeters / 1000}
-                                  max={cullingRadius.maxMeters / 1000}
-                                  step={cullingRadius.stepMeters / 1000}
-                                  value={cullingRadiusKm}
-                                  disabled={!culling}
-                                  aria-label="Culling radius around waypoints"
-                                  className="w-full accent-synthwave-cyan"
-                                  onChange={(event) =>
-                                    activeStore.send({
-                                      type: 'setCullingRadius',
-                                      meters: Number(event.target.value) * 1000
-                                    })
-                                  }
-                                />
-                              </div>
-                              <div className={cn('space-y-2', !culling && 'opacity-50')}>
-                                <div className="flex items-center justify-between gap-3">
-                                  <div>
-                                    <div className="text-sm font-medium text-white">
-                                      Aircraft radius
-                                    </div>
-                                    <div className="text-sm text-white/40">
-                                      Much wider band for flights that pass near your route or could
-                                      come to intercept you
-                                    </div>
-                                  </div>
-                                  <span className="text-sm text-white/80">
-                                    {cullingAircraftRadiusKm} km
-                                  </span>
-                                </div>
-                                <input
-                                  type="range"
-                                  min={aircraftCullingRadius.minMeters / 1000}
-                                  max={aircraftCullingRadius.maxMeters / 1000}
-                                  step={aircraftCullingRadius.stepMeters / 1000}
-                                  value={cullingAircraftRadiusKm}
-                                  disabled={!culling}
-                                  aria-label="Aircraft culling radius around the route"
-                                  className="w-full accent-[#ffb000]"
-                                  onChange={(event) =>
-                                    activeStore.send({
-                                      type: 'setCullingAircraftRadius',
-                                      meters: Number(event.target.value) * 1000
-                                    })
-                                  }
-                                />
-                              </div>
-                              <div className={cn('space-y-2', !culling && 'opacity-50')}>
-                                <div className="flex items-center justify-between gap-3">
-                                  <div>
-                                    <div className="text-sm font-medium text-white">
-                                      Long-range SAM radius
-                                    </div>
-                                    <div className="text-sm text-white/40">
-                                      Band for SAMs reaching {longRangeSamMinRangeMeters / 1000} km
-                                      or more (SA-2, SA-5, Hawk, Patriot), so they still cover your
-                                      route without loading every site on the map
-                                    </div>
-                                  </div>
-                                  <span className="text-sm text-white/80">
-                                    {cullingSamRadiusKm} km
-                                  </span>
-                                </div>
-                                <input
-                                  type="range"
-                                  min={samCullingRadius.minMeters / 1000}
-                                  max={samCullingRadius.maxMeters / 1000}
-                                  step={samCullingRadius.stepMeters / 1000}
-                                  value={cullingSamRadiusKm}
-                                  disabled={!culling}
-                                  aria-label="Long-range SAM culling radius around the route"
-                                  className="w-full accent-synthwave-pink"
-                                  onChange={(event) =>
-                                    activeStore.send({
-                                      type: 'setCullingSamRadius',
-                                      meters: Number(event.target.value) * 1000
                                     })
                                   }
                                 />
@@ -1209,7 +941,10 @@ export function Mission() {
                                   <Switch
                                     id={`dcs-${assist.key}`}
                                     aria-describedby={`dcs-${assist.key}-description`}
-                                    checked={dcsAssists?.[assist.key] ?? false}
+                                    checked={
+                                      dcsAssists?.[assist.key] ??
+                                      ('defaultOn' in assist && assist.defaultOn)
+                                    }
                                     onCheckedChange={(enabled) =>
                                       activeStore.send({
                                         type: 'setDcsCheats',

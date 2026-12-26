@@ -25,11 +25,17 @@ describe('tryDcsPositionToLngLat', () => {
     expect(tryDcsPositionToLngLat('SouthAtlantic', 87_402, 206_382)).toBeUndefined()
   })
 
-  test('places Cold War Germany airfields over western Germany', () => {
-    expect(tryDcsPositionToLngLat('Cold War Germany', -498_857.6875, -933_510.6875)).toEqual({
-      lat: expect.closeTo(49.44, 2),
-      lng: expect.closeTo(7.62, 2)
-    })
+  // Reference coordinates from PROJ with the projection DCS uses.
+  test.each([
+    ['Ramstein', -498_857.6875, -933_510.6875, 49.437282, 7.615644],
+    ['Leipzig Mockau', -332_672.875, -561_152.8125, 51.39656, 12.417527],
+    ['Kiel', 18_619.0859375, -668_838.1875, 54.379097, 10.135983]
+  ])('places %s exactly on the Cold War Germany map', (_name, x, z, lat, lng) => {
+    for (const theatre of ['Cold War Germany', 'GermanyCW']) {
+      const coordinate = tryDcsPositionToLngLat(theatre, x, z)
+      expect(coordinate?.lat).toBeCloseTo(lat, 5)
+      expect(coordinate?.lng).toBeCloseTo(lng, 5)
+    }
   })
 })
 

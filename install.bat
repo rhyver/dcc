@@ -7,7 +7,7 @@ title DCC - install
 echo.
 echo  DCC - install
 echo  This window installs Bun, downloads dependencies, and builds dcc.exe.
-echo  The first run can take a while (the Germany map is large).
+echo  The first run can take a while.
 echo.
 
 where bun >nul 2>&1
@@ -36,17 +36,6 @@ echo.
 echo  ==^> Project dependencies
 call bun install
 if errorlevel 1 goto :fail
-
-set "GERMANY_MAP=apps\frontend\public\maps\germany-cold-war\germany-cold-war.pmtiles"
-if exist "%GERMANY_MAP%" (
-  echo.
-  echo  ==^> Germany map already on disk, skipping download.
-) else (
-  echo.
-  echo  ==^> Downloading offline maps (Germany is about 1 GB; needs internet)
-  call bun run cache:map
-  if errorlevel 1 goto :fail
-)
 
 echo.
 echo  ==^> Building the executable

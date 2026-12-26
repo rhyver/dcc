@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rename, rm, unlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { writeSlimMbtiles } from './slim-map'
 
 // Cache offline Protomaps archives used by the campaign map and kneeboards.
 const maxZoom = process.env.MAP_CACHE_MAX_ZOOM ?? '12'
@@ -20,7 +21,17 @@ const fontRanges = [
   '4096-4351'
 ]
 
-const theatreMaps = [
+type TheatreMap = {
+  name: string
+  bbox: string
+  outputPath: string
+  /** Must match the theatre's maxZoom in offline-map-style.ts. */
+  maxZoom?: string
+  /** Drop landuse the map style never draws. */
+  slim?: boolean
+}
+
+const theatreMaps: TheatreMap[] = [
   {
     name: 'Caucasus',
     bbox: '40.130612,40.747635,44.435577,44.169509',
@@ -44,7 +55,10 @@ const theatreMaps = [
   {
     name: 'Cold War Germany',
     bbox: '5.2,47.2,15.8,56.2',
-    outputPath: join(mapsRoot, 'germany-cold-war', 'germany-cold-war.pmtiles')
+    outputPath: join(mapsRoot, 'germany-cold-war', 'germany-cold-war.pmtiles'),
+    // About 1 GB at zoom 12. This keeps the archive below GitHub's 100 MB file limit.
+    maxZoom: '10',
+    slim: true
   }
 ]
 
@@ -208,6 +222,20 @@ async function extractPmtiles(
   await rename(tempOutputPath, outputPath)
 }
 
+async function slimPmtiles(pmtiles: string, path: string) {
+  const mbtilesPath = `${path}.mbtiles`
+  const tempOutputPath = `${path}.tmp`
+  await removeFile(tempOutputPath)
+  try {
+    await writeSlimMbtiles(path, mbtilesPath)
+    await run(pmtiles, ['convert', mbtilesPath, tempOutputPath])
+    await removeFile(path)
+    await rename(tempOutputPath, path)
+  } finally {
+    await removeFile(mbtilesPath)
+  }
+}
+
 const selectedTheatreMaps = process.env.MAP_CACHE_ONLY
   ? theatreMaps.filter((theatreMap) => theatreMap.name === process.env.MAP_CACHE_ONLY)
   : theatreMaps
@@ -230,8 +258,9 @@ if (!process.env.MAP_CACHE_ONLY) {
 for (const theatreMap of selectedTheatreMaps) {
   await extractPmtiles(pmtiles, sourceUrl, theatreMap.outputPath, [
     `--bbox=${theatreMap.bbox}`,
-    `--maxzoom=${maxZoom}`
+    `--maxzoom=${theatreMap.maxZoom ?? maxZoom}`
   ])
+  if (theatreMap.slim) await slimPmtiles(pmtiles, theatreMap.outputPath)
 }
 await cacheGlyphs()
 

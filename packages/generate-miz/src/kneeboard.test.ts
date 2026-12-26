@@ -187,6 +187,21 @@ describe('kneeboard geographic map', () => {
     expect(layer).toContain('map-land')
     expect(layer).toContain('map-sea')
   })
+
+  test('draws short routes from the closest zoom a theatre archive has', async () => {
+    // Fulda. A route this short asks for zoom 12, and the Germany archive stops at 10.
+    const bounds = { minLng: 9.6, maxLng: 9.8, minLat: 50.45, maxLat: 50.65 }
+    const layer = await renderGeographicMapLayerFromPmtiles({
+      theatreName: 'Cold War Germany',
+      bounds,
+      projectLngLat: (lng, lat) => ({
+        x: ((lng - bounds.minLng) / 0.2) * 640,
+        y: ((bounds.maxLat - lat) / 0.2) * 640
+      })
+    })
+
+    expect(layer).toContain('map-land')
+  })
 })
 
 describe('kneeboard waypoint rows', () => {

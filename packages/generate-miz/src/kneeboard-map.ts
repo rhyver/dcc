@@ -193,34 +193,8 @@ function mercatorToLngLat(x: number, y: number): LngLat {
   return { lng, lat }
 }
 
-const GERMANY_LAT = [
-  0.9085607775476312, 0.020582809983466177, 0.003863576322000295, -0.00026506778971813194,
-  -0.008581651625086506, 54.73573333567657
-]
-const GERMANY_LNG = [
-  -0.04089794937263669, 1.5733060904990106, 0.028012459008367907, -0.0051060927441876625,
-  0.00517645904592412, 20.47736300928656
-]
-
-function germanyColdWarToLngLat(x: number, z: number): LngLat {
-  const scaledX = x / 1e5
-  const scaledZ = z / 1e5
-  const basis = [scaledX, scaledZ, scaledX * scaledZ, scaledX * scaledX, scaledZ * scaledZ, 1]
-  let lat = 0
-  let lng = 0
-  for (let index = 0; index < basis.length; index += 1) {
-    const term = basis[index] ?? 0
-    lat += (GERMANY_LAT[index] ?? 0) * term
-    lng += (GERMANY_LNG[index] ?? 0) * term
-  }
-  return { lat, lng }
-}
-
 export function dcsPositionToLngLat(x: number, z: number, theatreName: string): LngLat | undefined {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return undefined
-  if (theatreName === 'Cold War Germany' || theatreName === 'GermanyCW') {
-    return germanyColdWarToLngLat(x, z)
-  }
   const projection = terrainProjection(theatreName)
   if (projection) {
     const position = transverseMercatorToLngLat(projection, x, z)
@@ -513,7 +487,9 @@ export async function renderGeographicMapLayerFromPmtiles(params: {
 
   const lonSpan = params.bounds.maxLng - params.bounds.minLng
   const latSpan = params.bounds.maxLat - params.bounds.minLat
-  const zoom = chooseZoom(lonSpan, latSpan)
+  // Dense theatres ship fewer zoom levels, and a missing level would render as an empty map.
+  const { maxZoom } = await archive.getHeader()
+  const zoom = Math.min(chooseZoom(lonSpan, latSpan), maxZoom)
 
   const minTileX = lonToTileX(params.bounds.minLng, zoom)
   const maxTileX = lonToTileX(params.bounds.maxLng, zoom)

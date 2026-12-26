@@ -2,7 +2,7 @@
  * Transverse Mercator on WGS84 (Krüger series, sub-millimetre inside a zone) with the parameters
  * DCS uses for a terrain. DCS x is northing, DCS z (DCC `y`) is easting.
  *
- * @kilcekru/dcs-coordinates only covers a survey grid per terrain. This covers the full Caucasus.
+ * @kilcekru/dcs-coordinates only covers a survey grid per terrain. This covers whole terrains.
  */
 export type TransverseMercatorParams = {
   centralMeridian: number
@@ -19,9 +19,23 @@ export const DCS_CAUCASUS_PROJECTION: TransverseMercatorParams = {
   scaleFactor: 0.9996
 }
 
+/** DCS Cold War Germany terrain, as exported from DCS by pydcs (dcs/terrain/germany/projection.py). */
+export const DCS_GERMANY_PROJECTION: TransverseMercatorParams = {
+  centralMeridian: 21,
+  falseEasting: 35427.619999985734,
+  falseNorthing: -6061633.128000011,
+  scaleFactor: 0.9996
+}
+
+const TERRAIN_PROJECTIONS = new Map<string, TransverseMercatorParams>([
+  ['Caucasus', DCS_CAUCASUS_PROJECTION],
+  ['Cold War Germany', DCS_GERMANY_PROJECTION],
+  ['GermanyCW', DCS_GERMANY_PROJECTION]
+])
+
 /** The exact projection of a DCS terrain, where DCC knows it (by terrain name, e.g. `Caucasus`). */
 export function terrainProjection(terrain: string): TransverseMercatorParams | undefined {
-  return terrain === 'Caucasus' ? DCS_CAUCASUS_PROJECTION : undefined
+  return TERRAIN_PROJECTIONS.get(terrain)
 }
 
 const A = 6378137

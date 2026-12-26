@@ -143,6 +143,8 @@ type TheatreDetailMap = {
   source: string
   path: string
   bounds: [number, number, number, number]
+  /** Highest zoom in the archive; closer views enlarge its tiles. Defaults to the map's maximum. */
+  maxZoom?: number
 }
 
 const theatreDetailMaps: TheatreDetailMap[] = [
@@ -169,7 +171,8 @@ const theatreDetailMaps: TheatreDetailMap[] = [
   {
     source: 'protomaps-germany-cold-war',
     path: './maps/germany-cold-war/germany-cold-war.pmtiles',
-    bounds: [5.2, 47.2, 15.8, 56.2]
+    bounds: [5.2, 47.2, 15.8, 56.2],
+    maxZoom: 10
   }
 ]
 const caucasusDetailMap = theatreDetailMaps[0]!
@@ -262,7 +265,7 @@ const additionalTheatreSources = Object.fromEntries(
       attribution:
         '<a href="https://github.com/protomaps/basemaps">Protomaps</a> © <a href="https://osm.org/copyright">OpenStreetMap</a>',
       minzoom: 3,
-      maxzoom: THEATRE_DETAIL_MAX_ZOOM,
+      maxzoom: detailMap.maxZoom ?? THEATRE_DETAIL_MAX_ZOOM,
       bounds: detailMap.bounds
     }
   ])

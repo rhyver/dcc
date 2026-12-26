@@ -1,5 +1,40 @@
 import { Footer, Nav } from './site-shell'
 
+const december26ReleaseChanges = [
+  {
+    title: 'Fulda Gap campaign',
+    body: 'Fight over Cold War Germany from either side, with an authored air defense network and a phased opening.'
+  },
+  {
+    title: 'Fog of war and weather',
+    body: 'Enemy units stay hidden until found, and weather changes during the campaign. The debrief rates your flights and shows the morale of both sides.'
+  },
+  {
+    title: 'Supply convoys',
+    body: 'Trucks carry cargo along road networks and lose it when they are destroyed. Existing campaigns switch to convoys and can be switched back on the mission screen.'
+  },
+  {
+    title: 'Mod aircraft',
+    body: 'Import installed DCS aircraft mods from Settings and add them to factions. Generated missions list the mods they need.'
+  },
+  {
+    title: 'Carrier strike groups',
+    body: 'Eagle Down, Operation Northern Shield, and Red Bullet include a carrier group, using the Supercarrier module or the free Stennis.'
+  },
+  {
+    title: 'MiG-29A Fulcrum and F-104G',
+    body: 'Fly the full-fidelity MiG-29A with native KRU GCI. The F-104G Starfighter and a West Germany 1967 faction are also new.'
+  },
+  {
+    title: 'More mission options',
+    body: 'Choose how much of the campaign is loaded, add ground crew and ambient traffic, and use four more DCS assists. The live bubble mode is experimental.'
+  },
+  {
+    title: 'Campaign fixes',
+    body: 'Ground columns no longer stay frozen after CAS attacks, campaigns can no longer be won on their first tick, and attacks flown in DCS are no longer repeated after import.'
+  }
+]
+
 const october11ReleaseChanges = [
   {
     title: 'GitHub downloads and updates',
@@ -308,6 +343,27 @@ export function ChangelogPage() {
           <section className="release-block current">
             <div className="release-meta">
               <span>Current release</span>
+              <span>26 December 2026</span>
+            </div>
+            <h2>v0.5.0-2026122601</h2>
+            <p>
+              The Germany campaign, campaign weather, and live bubble are adapted from{' '}
+              <a href="https://github.com/Samuelblew/DCC-Project-Germany-">DCC-Project-Germany</a>{' '}
+              by Samuel_Bléw. Thank you!
+            </p>
+            <div className="change-list">
+              {december26ReleaseChanges.map((change) => (
+                <div className="change-item" key={change.title}>
+                  <h3>{change.title}</h3>
+                  <p>{change.body}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="release-block">
+            <div className="release-meta">
+              <span />
               <span>11 October 2026</span>
             </div>
             <h2>v0.5.0-2026101101</h2>

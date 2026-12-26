@@ -74,6 +74,7 @@ pre-merge baseline, so they can be reproduced against the pinned commits.
 - The Germany offline map is cached locally at
   `apps/frontend/public/maps/germany-cold-war/germany-cold-war.pmtiles` (1,042,261,316 bytes),
   excluded from Git and copied into frontend builds. Setup commands are documented in `README.md`.
+  Superseded 2026-12-26: a zoom 10 archive without undrawn landuse (96 MB) is committed instead.
   Frontend build caching is disabled to avoid storing another copy of the large terrain archives
   in Turbo's task cache on every frontend change.
 - Mixed Apache launchers are not refunded from ambiguous aggregate ammunition counts. This is

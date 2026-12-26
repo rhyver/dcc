@@ -7,7 +7,7 @@ data packages, and mission generation logic in one TypeScript monorepo.
 ## What It Does
 
 - Build and manage campaign state in a desktop app
-- Play the Fulda Gap on Cold War Germany, including optional era escalation and career mode
+- Play the Fulda Gap on Cold War Germany
 - Manage HQ priorities, intelligence, weather, aircraft stocks, and physical supply convoys
 - Visualize campaign data in a React-based map interface
 - Generate DCS mission content from shared contracts and domain data
@@ -84,12 +84,10 @@ To work on a single app, filter the task, for example
   `DCS_INSTALL_PATH`, so DCC can find `Scripts/MissionScripting.lua`.
   Without it the app runs, but it logs a warning and skips DCS persistence
   setup.
-- **Offline map tiles:** Caucasus, Persian Gulf and Syria tiles are committed
-  under `apps/frontend/public/maps`. Download Germany's approximately 1 GB archive before
-  building a package that includes Germany. It is cached locally and excluded from Git.
-  In PowerShell, run `$env:MAP_CACHE_ONLY = 'Cold War Germany'; bun run cache:map`.
-  On Linux/macOS, run `MAP_CACHE_ONLY='Cold War Germany' bun run cache:map`.
-  Run `bun run cache:map` without that filter to cache all theatres, including South Atlantic.
+- **Offline map tiles:** tiles for every theatre are committed under
+  `apps/frontend/public/maps`. Run `bun run cache:map` to refresh them all, or set
+  `MAP_CACHE_ONLY` to one theatre, such as `Cold War Germany`. Germany stops at zoom 10 and
+  omits landuse the map never draws, which keeps it below GitHub's 100 MB file limit.
   Without a theatre's archive, its kneeboard route map omits terrain features.
 - **New campaign systems:** new campaigns enable campaign weather, fog of war, and finite
   aircraft inventories. Existing campaigns retain their fixed sky, visibility, and unlimited

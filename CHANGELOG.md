@@ -1,17 +1,60 @@
 # Changelog
 
-## Unreleased
+## v0.5.0-2026122601 - 2026-12-26
 
+The Cold War Germany campaign, campaign weather, and live bubble are adapted from
+[DCC-Project-Germany](https://github.com/Samuelblew/DCC-Project-Germany-) by Samuel_Bléw.
+Thank you!
+
+### New
+
+- Fulda Gap, a campaign on the Cold War Germany terrain, playable from either side. It has an
+  authored air defense network and opens with air strikes before the ground offensive and the
+  strategic strikes begin. The Germany campaign map shows less detail than other theatres at the
+  two closest zoom levels.
+- Fog of war hides enemy units until they are found. The mission screen can turn it off.
+- Campaign weather that changes over time, with a weather briefing on the mission screen.
+- Mission ratings for your flights, and the morale of both sides, in the debrief.
+- Supply convoys that carry cargo along the roads and lose it when they are destroyed. Caucasus,
+  Persian Gulf, and Syria now have road networks for them.
 - Community mod aircraft can be added from Settings > Mod Aircraft. DCC scans the DCS Saved
   Games mods folders, reads loadouts from the mod and from Mission Editor payloads, and
-  offers the aircraft in the faction editor. Campaigns keep a copy of the mod aircraft they
-  use, and generated missions list the required mods so DCS reports a missing mod on load.
-- Full-fidelity MiG-29A Fulcrum support, ported from Samuelblew's Germany fork, with
-  module-specific loadouts, Russia 1984 roster entries, and R-862 radio presets.
+  offers the aircraft in the faction editor. A loadout can be used for several roles. Campaigns
+  keep a copy of the mod aircraft they use, and generated missions list the required mods so DCS
+  reports a missing mod on load.
+- Carrier strike groups in Eagle Down, Operation Northern Shield, and Red Bullet. Choose the
+  Supercarrier module or the free Stennis during campaign setup.
+- Full-fidelity MiG-29A Fulcrum support, with module-specific loadouts, Russia 1984 roster
+  entries, and R-862 radio presets.
 - Native KRU GCI networks with separate coalition channels, kneeboard WAVE guidance, and
   persistent reserve radars. Uses compatible campaign radars and operates independently
-  of the scripted EWR picture toggle. The KRU GCI option defaults to on for full-fidelity
-  MiG-29A client slots and is hidden when none are selected.
+  of the scripted EWR picture toggle. KRU GCI is on by default and can be turned off in the
+  advanced mission options.
+- F-104G Starfighter and a West Germany 1967 faction. The USA 1977 faction can also fly the AH-6J
+  and MH-6J when their DCS mods are installed.
+- Mission placement can load the whole campaign, only units near your route, or an experimental
+  live bubble that spawns units around you while you fly.
+- Optional ground crew, base life, road traffic, and ambient air traffic in generated missions.
+- Easy Flight, Radio Assist, Crash Recover, and Unrestricted SATNAV assists.
+- A Tactical color theme in Settings, and a faster campaign time setting.
+
+### Improved
+
+- Placement, supply convoys, fog of war, and DCS assists are set together on the mission screen.
+- Towns that are cut off and undefended now fall to the side surrounding them.
+- Helicopters can operate from any carrier deck.
+- Existing campaigns switch to supply convoys. The mission screen can switch them back. They keep
+  their fixed weather, full visibility, and unlimited aircraft.
+
+### Fixed
+
+- Ground columns no longer stay frozen for up to two hours after the CAS flights supporting their
+  battle have attacked.
+- Campaign goals always start in the defender's hands, so a campaign can no longer be won on its
+  first tick.
+- Importing a mission no longer lets the campaign repeat an attack that was already flown in DCS.
+- Simulated transport flights deliver their cargo when they land, up to the destination's
+  capacity.
 
 ## v0.5.0-2026101101 - 2026-10-11
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.5.0-2026122601 - 2026-12-26
+## v0.5.0-2026122602 - 2026-12-26
 
 The Cold War Germany campaign, campaign weather, and live bubble are adapted from
 [DCC-Project-Germany](https://github.com/Samuelblew/DCC-Project-Germany-) by Samuel_Bléw.
@@ -14,7 +14,6 @@ Thank you!
   two closest zoom levels.
 - Fog of war hides enemy units until they are found. The mission screen can turn it off.
 - Campaign weather that changes over time, with a weather briefing on the mission screen.
-- Mission ratings for your flights, and the morale of both sides, in the debrief.
 - Supply convoys that carry cargo along the roads and lose it when they are destroyed. Caucasus,
   Persian Gulf, and Syria now have road networks for them.
 - Community mod aircraft can be added from Settings > Mod Aircraft. DCC scans the DCS Saved

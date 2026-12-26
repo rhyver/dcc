@@ -24,7 +24,6 @@ function campaign(): Campaign {
   return {
     scenarioId: 'red-bullet',
     time: at,
-    morale: { player: 58, opponent: 46 },
     coalitions: { player: side(12, 20, ['A', 'B']), opponent: side(30, 24, ['C']) }
   } as unknown as Campaign
 }
@@ -37,8 +36,7 @@ describe('force history', () => {
       ground: 12,
       air: 20,
       territory: 2,
-      airDefense: 0,
-      morale: 58
+      airDefense: 0
     })
     expect(next.forceHistory?.[0]?.opponent.ground).toBe(30)
 

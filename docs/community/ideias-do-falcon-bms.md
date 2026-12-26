@@ -49,6 +49,9 @@ Estado: **feito** (estudo de 2026-10-16). Todos os itens feitos em primeira vers
 
 ### 2. Avaliação da missão alimentando a campanha, e vitória com prazo
 
+**Removido em parte (2026-12-26):** a moral e as notas de missão saíram do jogo. O prazo continua em
+`apps/frontend/src/logic/systems/campaign-deadline.ts`. O texto abaixo descreve a versão antiga.
+
 **Feito (2026-10-16):** `apps/frontend/src/logic/systems/morale.ts`.
 
 - **Nota:** cada voo do jogador recebe de 1 (Poor) a 5 (Excellent). Ela sobe com a tarefa cumprida
@@ -160,6 +163,8 @@ Estado: **feito** (estudo de 2026-10-16). Todos os itens feitos em primeira vers
 - **Esforço:** 2 a 3 sessões.
 
 ### 6. Diário de bordo e carreira de piloto
+
+**Removido (2026-12-26):** o logbook saiu do jogo. O texto abaixo descreve a versão antiga.
 
 **Feito (2026-10-16):** `apps/frontend/src/logic/systems/logbook.ts`, aba "Logbook" na tela de
 inteligência e quadro "Logbook" no debriefing.

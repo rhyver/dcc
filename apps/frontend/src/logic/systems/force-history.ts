@@ -3,7 +3,6 @@ import type * as z from 'zod'
 
 import { resolveSpawnContext } from './spawn/packages/common'
 import { airDefenseRadars } from './intel'
-import { coalitionMorale } from './morale'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type Coalition = z.infer<typeof schemas.coalition>
@@ -29,8 +28,7 @@ export function sideStrength(
     air: Object.values(side.airframes ?? {}).reduce((sum, stock) => sum + stock.total, 0),
     territory: side.objectiveIds.length + side.airdromeNames.length,
     airDefense: airDefenseRadars(campaign, coalition, theatre).filter((site) => site.kind === 'sam')
-      .length,
-    morale: Math.round(coalitionMorale(campaign, coalition))
+      .length
   }
 }
 

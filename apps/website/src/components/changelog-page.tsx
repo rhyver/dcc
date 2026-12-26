@@ -7,7 +7,7 @@ const december26ReleaseChanges = [
   },
   {
     title: 'Fog of war and weather',
-    body: 'Enemy units stay hidden until found, and weather changes during the campaign. The debrief rates your flights and shows the morale of both sides.'
+    body: 'Enemy units stay hidden until found, and weather changes during the campaign.'
   },
   {
     title: 'Supply convoys',
@@ -345,7 +345,7 @@ export function ChangelogPage() {
               <span>Current release</span>
               <span>26 December 2026</span>
             </div>
-            <h2>v0.5.0-2026122601</h2>
+            <h2>v0.5.0-2026122602</h2>
             <p>
               The Germany campaign, campaign weather, and live bubble are adapted from{' '}
               <a href="https://github.com/Samuelblew/DCC-Project-Germany-">DCC-Project-Germany</a>{' '}

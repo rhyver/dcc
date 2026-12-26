@@ -5,10 +5,9 @@ import * as z from 'zod'
 
 import { updateAirframes } from './systems/air-order-of-battle'
 import { updateForceHistory } from './systems/force-history'
-import { recordCampaignVictory } from './systems/logbook'
 import { updateIntel } from './systems/intel'
 import { updateWeather } from './systems/weather'
-import { updateCampaignDeadline, updateMorale } from './systems/morale'
+import { updateCampaignDeadline } from './systems/campaign-deadline'
 import { debugLog } from '@/lib/debug'
 import { logCampaignAction } from '@/logic/simulation-log'
 import { updateCareer } from '@/logic/career/career'
@@ -113,8 +112,6 @@ export function applyLogicTick(draft: Campaign, delta: number, freeze?: LiveSort
   updateCareerUpkeep(draft)
   updateFalklandsCampaign(draft)
   updateCampaignGoal(draft)
-  updateMorale(draft, Math.max(0, (delta * draft.timeMultiplier) / 1000))
   updateCampaignDeadline(draft)
   updateForceHistory(draft)
-  recordCampaignVictory(draft)
 }

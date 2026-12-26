@@ -346,6 +346,7 @@ balance and era doctrine; retain theatre/scenario policy where behavior is speci
 - [x] Add mission ratings, morale and its combat effects, campaign deadlines/stalemates,
       logbook/ranks/medals, and force-history/war-status displays. Keep the logbook independent of
       career finances and settle ratings, awards, and losses once per sortie.
+      Mission ratings, morale, and the logbook were removed again on 2026-12-26.
 - [x] Define terminal-state behavior and migrations for existing/no-deadline and escalation
       campaigns. Preserve completed campaigns and make newly enabled policies explicit.
 

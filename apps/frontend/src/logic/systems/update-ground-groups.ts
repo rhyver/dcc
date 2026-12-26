@@ -16,7 +16,6 @@ import {
 } from '@dcc/campaign'
 import { campaignIadsEra, eraGroundLimits, scenarios, theatres } from '@dcc/data'
 import * as z from 'zod'
-import { moraleCombatMultiplier, recordCaptureMorale } from './morale'
 import { calculateDistance } from '@/logic/utils/calculate-distance'
 import { logCombatAction } from '@/logic/simulation-log'
 import { updateCampaignGoal } from './campaign-goal'
@@ -384,14 +383,13 @@ function getCombatPower(
   defenderSide: boolean
 ): number {
   const supplyNodes = draft.coalitions[coalition].supplyNodes
-  const morale = moraleCombatMultiplier(draft, coalition)
 
   return groups.reduce((sum, group) => {
     const supplyObjectiveId = group.objectiveId ?? fallbackObjectiveId
     const supplyStatus = supplyNodes?.[supplyObjectiveId]?.status
     const supplyMultiplier = getSupplyCombatMultiplier(supplyStatus)
     const defenderMultiplier = defenderSide ? DEFENDER_BONUS : 1
-    return sum + getGroupPower(group) * supplyMultiplier * defenderMultiplier * morale
+    return sum + getGroupPower(group) * supplyMultiplier * defenderMultiplier
   }, 0)
 }
 
@@ -656,7 +654,6 @@ function transferObjective(
       ? `Objective captured: ${targetObjectiveId}`
       : `Objective captured: ${targetObjectiveId} (cut off and undefended)`
   )
-  recordCaptureMorale(draft, coalition)
   updateCampaignGoal(draft)
 
   const capturedStructures = draft.coalitions[enemyCoalition].structures.filter(
@@ -934,7 +931,6 @@ function resolveAirdromeBattle(
   surrenderCutOffFormations(draft, enemyCoalition, targetPosition, targetAirdromeName)
   transferAirdromeOwnership(draft, coalition, enemyCoalition, targetAirdromeName)
   logCombatAction(draft, coalition, `Airport captured: ${targetAirdromeName}`)
-  recordCaptureMorale(draft, coalition)
 
   draft.coalitions[enemyCoalition].groundGroups = draft.coalitions[
     enemyCoalition

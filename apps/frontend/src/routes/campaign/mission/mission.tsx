@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from '@xstate/store/react'
-import { produce } from 'immer'
 import { useQuery } from '@tanstack/react-query'
 import { campaignGciEnabled, samTemplates } from '@dcc/data'
 import { ArrowLeft, ChevronDown, Clock, CloudSun, Plane, Target, X } from 'lucide-react'
@@ -28,8 +27,6 @@ import { PlacementOptions } from '../components/placement-options'
 import { WorldOptions } from '../components/world-options'
 import { WeatherBriefing } from './weather-briefing'
 import { applyCareerMission } from '@/logic/career/apply-career-mission'
-import { applyMissionRatings, rateClientFlight } from '@/logic/systems/morale'
-import { recordLogbookSorties } from '@/logic/systems/logbook'
 
 type Campaign = z.infer<typeof schemas.campaign.campaign>
 type FlightGroup = Campaign['coalitions']['player']['flightGroups'][number]
@@ -512,35 +509,14 @@ export function Mission() {
         ? targetOutcomes[careerSortie.flightGroupId]?.complete === true
         : false
     })
-    const ratings = debriefClientFlightGroups.map((group) =>
-      rateClientFlight({
-        group,
-        missionState,
-        taskCompleted: targetOutcomes[group.id]?.complete === true,
-        at: career.campaign.time
-      })
-    )
-    let logbookLines: string[] = []
-    const ratedCampaign = produce(career.campaign, (draft) => {
-      applyMissionRatings(draft, ratings)
-      logbookLines = recordLogbookSorties(
-        draft,
-        debriefClientFlightGroups.map((group, index) => ({ group, rating: ratings[index]! })),
-        missionState
-      )
-    })
-    const updatedCampaign = resetFlightGroupClientSelections(ratedCampaign)
+    const updatedCampaign = resetFlightGroupClientSelections(career.campaign)
     activeStore.send({ type: 'loadCampaign', campaign: updatedCampaign })
     await coreClient.campaign.saveActiveCampaign(updatedCampaign)
     setDebrief({
       submittedAt: updatedCampaign.time,
       missionState,
       clientFlightGroups: debriefClientFlightGroups,
-      targetOutcomes,
-      careerLines: career.lines,
-      ratings,
-      morale: updatedCampaign.morale,
-      logbookLines
+      targetOutcomes
     })
   }
 

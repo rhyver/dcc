@@ -18,7 +18,6 @@ import { activeStore } from '@/stores/active'
 
 import { AirOrderOfBattle } from './air-order-of-battle'
 import { getCoalitionSide, type PlayerSide } from './coalition-display'
-import { LogbookView } from './logbook-view'
 
 type Campaign = ReturnType<typeof activeStore.getSnapshot>['context']
 
@@ -37,8 +36,7 @@ const METRICS: Array<{ key: keyof SideStrength; label: string; hint: string; rou
   { key: 'airDefense', label: 'SAM sites', hint: 'Air defence sites able to fire', round: 1 }
 ]
 
-const NEWS_PATTERN =
-  /captured|convoy|rated|stalemate|escalat|down behind|rescued|goal|lost|destroyed|morale/i
+const NEWS_PATTERN = /captured|convoy|stalemate|escalat|down behind|rescued|goal|lost|destroyed/i
 
 function formatTime(value: string | Date) {
   const date = new Date(value)
@@ -106,7 +104,6 @@ function Sparkline({
 
 function PostureCard({ campaign, side }: { campaign: Campaign; side: 'player' | 'opponent' }) {
   const profile = coalitionOperationProfile(campaign, side)
-  const morale = Math.round(campaign.morale?.[side] ?? 50)
   const initiative = campaign.operationProfile?.initiativeCoalition === side
   return (
     <div className="tactical-inset flex-1 rounded-md p-3 text-sm">
@@ -120,10 +117,9 @@ function PostureCard({ campaign, side }: { campaign: Campaign; side: 'player' | 
         {ARCHETYPE_LABELS[profile.archetype] ?? profile.archetype}
         <span className="text-secondary"> · {profile.tempo} tempo</span>
       </div>
-      <div className="mt-1 text-xs text-secondary">
-        Morale {morale}
-        {initiative ? <span className="text-synthwave-cyan"> · holds the initiative</span> : null}
-      </div>
+      {initiative ? (
+        <div className="mt-1 text-xs text-synthwave-cyan">Holds the initiative</div>
+      ) : null}
     </div>
   )
 }
@@ -154,7 +150,6 @@ function IntelReport() {
     )
     .slice(-25)
     .reverse()
-  const ratings = (campaign.missionRatings ?? []).slice(-5).reverse()
 
   return (
     <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto pr-1">
@@ -216,30 +211,6 @@ function IntelReport() {
       <section className="grid gap-4 sm:grid-cols-2">
         <div>
           <AirOrderOfBattle />
-          {ratings.length > 0 ? (
-            <div className="mt-3">
-              <div className="mb-1.5 text-[10px] uppercase tracking-wide text-secondary/70">
-                Latest mission ratings
-              </div>
-              <div className="space-y-1">
-                {ratings.map((rating) => (
-                  <div
-                    key={`${rating.flightGroupId}-${String(rating.at)}`}
-                    className="flex items-center justify-between rounded border border-synthwave-pink/10 bg-black/15 px-2 py-1 text-xs"
-                    title={rating.reasons.join(', ')}
-                  >
-                    <span className="truncate text-secondary/80">
-                      {rating.callsign} · {rating.task}
-                    </span>
-                    <span className="text-synthwave-cyan">
-                      {'★'.repeat(rating.rating)}
-                      <span className="text-secondary/30">{'★'.repeat(5 - rating.rating)}</span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
         </div>
 
         <div>
@@ -277,7 +248,6 @@ function IntelReport() {
 
 export function IntelDialog() {
   const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState<'intel' | 'logbook'>('intel')
   return (
     <>
       <Button
@@ -297,26 +267,10 @@ export function IntelDialog() {
               Intelligence
             </DialogTitle>
             <DialogDescription className="text-white/50">
-              Posture, strength over time, squadrons and the latest from the front; your logbook.
+              Posture, strength over time, squadrons and the latest from the front.
             </DialogDescription>
           </DialogHeader>
-          <div className="flex gap-1">
-            {(['intel', 'logbook'] as const).map((entry) => (
-              <Button
-                key={entry}
-                variant="ghost"
-                size="sm"
-                className={cn(
-                  'tactical-button retro-font text-xs uppercase',
-                  tab === entry ? 'text-synthwave-cyan' : 'text-secondary'
-                )}
-                onClick={() => setTab(entry)}
-              >
-                {entry === 'intel' ? 'Intelligence' : 'Logbook'}
-              </Button>
-            ))}
-          </div>
-          {open ? tab === 'intel' ? <IntelReport /> : <LogbookView /> : null}
+          {open ? <IntelReport /> : null}
         </DialogContent>
       </Dialog>
     </>

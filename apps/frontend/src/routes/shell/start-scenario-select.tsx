@@ -4,9 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { SUPERCARRIER_UNIT_TYPES, type CarrierType } from '@dcc/campaign'
 import { schemas } from '@dcc/contracts'
 import {
-  DEFAULT_ESCALATION_ERA_DAYS,
   careerAircraft,
-  escalationFactionIds,
   factions as builtInFactions,
   getAcquirableCareerAircraft,
   scenarios
@@ -77,8 +75,6 @@ export function ScenarioSelect() {
     careerAircraft[0]?.aircraftName
   )
   const [installedMods, setInstalledMods] = useState<string[]>([])
-  const [escalationEnabled, setEscalationEnabled] = useState(false)
-  const [eraDurationDays, setEraDurationDays] = useState(DEFAULT_ESCALATION_ERA_DAYS)
 
   useEffect(() => {
     let active = true
@@ -131,7 +127,6 @@ export function ScenarioSelect() {
   }
 
   const selectEra = (era: CampaignEra) => {
-    setEscalationEnabled(false)
     setSelectedEra(era)
     const eraDefaults = factionIdsForEra(era, selectedScenario?.theatreName)
     const defaults =
@@ -150,21 +145,11 @@ export function ScenarioSelect() {
     )
   }
 
-  const selectEscalation = () => {
-    setEscalationEnabled(true)
-    setSelectedEra('Korea')
-    const ids = escalationFactionIds('Korea', playerSide)
-    setSelectedPlayerFactionId(ids.player)
-    setSelectedOpponentFactionId(ids.opponent)
-    setCampaignYear(selectedScenario?.date.getUTCFullYear() ?? initialCampaignYear)
-  }
-
   const followPlayerFactionSide = (faction: Faction | undefined) => {
     if (sideSelectable && faction) setPlayerSide(faction.color)
   }
 
   const selectPlayerFaction = (factionId: string) => {
-    if (escalationEnabled) return
     setSelectedPlayerFactionId(factionId)
     followPlayerFactionSide(availableFactions.find((faction) => faction.id === factionId))
     setCampaignYear(
@@ -178,7 +163,6 @@ export function ScenarioSelect() {
   }
 
   const selectOpponentFaction = (factionId: string) => {
-    if (escalationEnabled) return
     setSelectedOpponentFactionId(factionId)
     setCampaignYear(
       getCampaignYearForFactions(
@@ -197,14 +181,6 @@ export function ScenarioSelect() {
 
     const defaults = getScenarioCampaignDefaults(scenario)
     setPlayerSide('blue')
-    if (escalationEnabled) {
-      setSelectedEra('Korea')
-      const ids = escalationFactionIds('Korea', 'blue')
-      setSelectedPlayerFactionId(ids.player)
-      setSelectedOpponentFactionId(ids.opponent)
-      setCampaignYear(scenario.date.getUTCFullYear())
-      return
-    }
     setSelectedEra(defaults.era)
     setSelectedPlayerFactionId(defaults.playerFactionId)
     setSelectedOpponentFactionId(defaults.opponentFactionId)
@@ -229,12 +205,12 @@ export function ScenarioSelect() {
     try {
       await coreClient.campaign.createCampaign({
         scenarioId: selectedScenario.id,
-        era: escalationEnabled ? 'Korea' : selectedEra,
+        era: selectedEra,
         playerFactionId: selectedPlayerFactionId,
         opponentFactionId: selectedOpponentFactionId,
         playerFaction: selectedPlayerFaction,
         opponentFaction: selectedOpponentFaction,
-        campaignYear: escalationEnabled ? selectedScenario.date.getUTCFullYear() : campaignYear,
+        campaignYear,
         forceGpsEnabledDate,
         carrierType: scenarioCarrierType,
         playerSide: sideSelectable ? playerSide : 'blue',
@@ -243,9 +219,7 @@ export function ScenarioSelect() {
           campaignMode === 'career'
             ? schemas.dcs.aircraftName.safeParse(selectedCareerAircraft?.aircraftName).data
             : undefined,
-        careerAcquisitionRule: campaignMode === 'career' ? acquisitionRule : undefined,
-        escalation: escalationEnabled || undefined,
-        escalationEraDays: escalationEnabled ? eraDurationDays : undefined
+        careerAcquisitionRule: campaignMode === 'career' ? acquisitionRule : undefined
       })
       navigate('/', { state: { showWelcomeDialog: true } })
     } finally {
@@ -381,14 +355,8 @@ export function ScenarioSelect() {
               careerAircraft={acquirableCareerAircraft}
               careerAircraftName={selectedCareerAircraft?.aircraftName}
               installedMods={installedMods}
-              escalationEnabled={escalationEnabled}
-              eraDurationDays={eraDurationDays}
               onSelectAcquisitionRule={setAcquisitionRule}
               onSelectCareerAircraft={setCareerAircraftName}
-              onToggleEscalation={(enabled) => {
-                if (enabled) selectEscalation()
-              }}
-              onEraDurationDaysChange={setEraDurationDays}
               onSelectPlayerSide={selectPlayerSide}
               onSelectEra={selectEra}
               onSelectPlayerFaction={selectPlayerFaction}
@@ -397,10 +365,7 @@ export function ScenarioSelect() {
               onCarrierTypeChange={setCarrierType}
               onCustomizeFaction={(role) => openFactionEditor(role, 'customize')}
               onCreateFaction={(role) => openFactionEditor(role, 'create')}
-              onCustomizeFactions={() => {
-                if (escalationEnabled) return
-                setStep('factions')
-              }}
+              onCustomizeFactions={() => setStep('factions')}
               onCreateCampaign={() => void createCampaign()}
             />
           ) : null}

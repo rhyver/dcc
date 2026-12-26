@@ -42,8 +42,6 @@ export type {
   AtoPlannerResult
 } from './ato/types'
 export { commitAtoPackages } from './ato/commit'
-export { requestPackageSupport } from './ato/package-support'
-export type { SupportRequest } from './ato/package-support'
 
 function getDefaultOperationProfile(draft: Campaign, coalition: Coalition): OperationProfile {
   return coalitionOperationProfile(draft, coalition)

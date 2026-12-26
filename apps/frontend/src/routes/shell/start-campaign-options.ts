@@ -76,16 +76,6 @@ export const eraOptions: Array<{
   }
 ]
 
-export const escalationEraOption = {
-  id: 'Escalation' as const,
-  label: 'Escalation',
-  callsign: 'FULDA CLOCK',
-  description:
-    'Same German theatre. USAFE and GSFG start with 1950s kit and climb through Vietnam-era, Late Cold War and Modern on the campaign clock.'
-}
-
-export const eraMenuOptions = [...eraOptions, escalationEraOption]
-
 export function formatFactionLabel(faction: Faction) {
   return faction.year != null ? `${faction.name} // ${faction.year}` : faction.name
 }

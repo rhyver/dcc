@@ -113,8 +113,6 @@ function pickParkingStand(params: {
   occupiers: ParkingOccupier[]
   isHelicopter: boolean
   isLarge: boolean
-  /** Player-chosen stand. Skips the clearance filter; a static sitting on the pad still blocks it. */
-  preferId?: string
 }): AirdromeStand | undefined {
   const compatible = Object.values(params.stands).filter((stand) => {
     if (params.used.has(stand.id) || stand.blocked) return false
@@ -123,10 +121,6 @@ function pickParkingStand(params: {
     if (params.isLarge && !stand.large) return false
     return true
   })
-  if (params.preferId) {
-    const preferred = compatible.find((stand) => stand.id === params.preferId)
-    if (preferred) return preferred
-  }
   const clear = compatible.filter((stand) => standClearOfOccupiers(stand, params.occupiers))
   if (clear[0]) return clear[0]
   if (compatible.length === 0) return undefined
@@ -1863,14 +1857,12 @@ export function addFlightGroups(
           const isHelicopter = aircraftDef.isHelicopter ?? false
           const isLarge = aircraftDef.isLarge ?? false
 
-          const playerAircraft = missionAircraft.find((entry) => entry.client)
           const slot = pickParkingStand({
             stands: airdrome.standlist,
             used: airdromeUsedSlots,
             occupiers: parkedOccupiers,
             isHelicopter,
-            isLarge,
-            preferId: ac === playerAircraft ? fg.parkingStandId : undefined
+            isLarge
           })
 
           if (slot) {

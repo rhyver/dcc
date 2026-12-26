@@ -25,7 +25,7 @@ import type {
 import { getFlightAircraftCount } from './availability'
 import { addMinutes } from './plan-helpers'
 
-export function createMissionPackage(
+function createMissionPackage(
   draft: Campaign,
   coalition: Coalition,
   plan: AtoPackagePlan,
@@ -47,7 +47,7 @@ export function createMissionPackage(
   })
 }
 
-export function commitFlight(
+function commitFlight(
   draft: Campaign,
   coalition: Coalition,
   plan: AtoPackagePlan,

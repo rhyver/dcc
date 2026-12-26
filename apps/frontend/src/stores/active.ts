@@ -683,8 +683,6 @@ export const activeStore = createStore({
       produce(context, (draft) => {
         draft.priorities = priorities
       }),
-    /** A package support request, already applied to a copy of the campaign. */
-    packageSupportAdded: (_, { campaign }: { campaign: Campaign }) => campaign,
     setFogOfWar: (context, { fogOfWar }: { fogOfWar: boolean }) =>
       produce(context, (draft) => {
         draft.campaignParams ??= {}
@@ -944,19 +942,6 @@ export const activeStore = createStore({
         if (flightGroupId && draft.career) claimCareerMission(draft, flightGroupId)
       }),
 
-    setPlayerParkingStand: (
-      context,
-      { flightGroupId, parkingStandId }: { flightGroupId: string; parkingStandId?: string }
-    ) =>
-      produce(context, (draft) => {
-        const group = draft.coalitions.player.flightGroups.find(
-          (entry) => entry.id === flightGroupId
-        )
-        if (!group) return
-        if (parkingStandId) group.parkingStandId = parkingStandId
-        else delete group.parkingStandId
-      }),
-
     setFlightGroupClientCount: (
       context,
       { flightGroupId, count }: { flightGroupId: string; count: number }
@@ -1065,7 +1050,6 @@ const activeCampaignSaveRequestEventTypes = new Set<string>([
   'setAirActivity',
   'setPriorities',
   'setFogOfWar',
-  'packageSupportAdded',
   'setImmersion',
   'setExactTarget',
   'setCasJtac',
@@ -1079,7 +1063,6 @@ const activeCampaignSaveRequestEventTypes = new Set<string>([
   'createManualPlayerFlightGroup',
   'createDirectedAttack',
   'setFlightGroupClientCount',
-  'setPlayerParkingStand',
   'setFlightGroupAircraftType',
   'careerBuyAirframe',
   'careerSellAirframe',

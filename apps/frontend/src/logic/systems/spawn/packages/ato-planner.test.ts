@@ -7,7 +7,6 @@ import {
   commitAtoPackages,
   defaultAtoPlannerPolicy,
   planAtoPackages,
-  requestPackageSupport,
   type AtoPlannerPolicy
 } from './ato-planner'
 import { craterAirdrome, isAirdromeRecovering } from '../../airport-capture'
@@ -2021,48 +2020,5 @@ describe('ATO package planner', () => {
 
     expect(bomber?.flights[0]?.aircraftType).toBe('B-52H')
     expect(bomber?.targetType).toBe('Factory')
-  })
-
-  test('the player can add an AI escort to their strike package, once', () => {
-    const campaign = createCampaign({ playerAircraft: { CAP: ['F-4E-45MC'] } })
-    campaign.coalitions.player.flightGroups = [
-      {
-        id: 'strike-1',
-        name: 'Enfield-1',
-        callsign: 'Enfield-1',
-        task: 'Pinpoint Strike',
-        homeBase: 'Home',
-        position: { x: 0, y: 0 },
-        aircrafts: [{ id: 'a', unitName: 'Enfield-1-1', aircraftName: 'MiG-29A', client: true }],
-        tot: new Date(campaignTime.getTime() + 60 * 60_000),
-        flightplan: {
-          startTime: new Date(campaignTime.getTime() + 20 * 60_000),
-          waypoints: [
-            { name: 'Departure', position: { x: 0, y: 0 }, altitude: 3000, speed: 200 },
-            { name: 'Target', position: { x: 50_000, y: 0 }, altitude: 3000, speed: 200 }
-          ]
-        }
-      } as unknown as CoalitionData['flightGroups'][number]
-    ]
-    const context = createContext()
-
-    const escort = requestPackageSupport(campaign, 'player', 'strike-1', 'escort', context)
-    expect(escort.ok).toBe(true)
-    const pkg = campaign.coalitions.player.packages[0]
-    expect(pkg?.members.map((member) => member.role)).toEqual(['primary', 'cap'])
-    expect(campaign.coalitions.player.flightGroups[0]?.packageId).toBe(pkg?.id)
-    const escortGroup = campaign.coalitions.player.flightGroups.find(
-      (group) => group.id === pkg?.members[1]?.flightGroupId
-    )
-    expect(escortGroup?.task).toBe('CAP')
-
-    expect(requestPackageSupport(campaign, 'player', 'strike-1', 'escort', context)).toEqual({
-      ok: false,
-      reason: 'the package already has escort'
-    })
-    expect(requestPackageSupport(campaign, 'player', 'strike-1', 'sead', context)).toEqual({
-      ok: false,
-      reason: 'no aircraft ready for SEAD'
-    })
   })
 })

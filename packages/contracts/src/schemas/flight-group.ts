@@ -20,11 +20,6 @@ export const flightGroup = z.object({
   task,
   position,
   homeBase: z.string(),
-  /**
-   * Parking stand id at `homeBase` for the player's aircraft.
-   * The number is the DCS stand id (`parking_id`). Unset lets the generator pick a free stand.
-   */
-  parkingStandId: z.string().optional(),
   callsign: z.string(),
   spawnSource: z.enum(['automatic', 'manual']).optional(),
   /** Planned by the career player for their own aircraft; never flown by the AI. */

@@ -25,7 +25,6 @@ import {
 import { hasFlightGroupTakenOff } from '@/logic/entities/flight-status'
 import { activeStore } from '@/stores/active'
 import { canCreateManualFlightGroup } from '@/logic/systems/spawn/manual-flight-group'
-import { PlayerParkingSelect } from '../components/player-parking-select'
 import { CareerPresetEditor } from './career-preset-editor'
 import { CareerLoadoutPicker } from './career-loadout-picker'
 import { CareerRadioDialog } from './career-radio-dialog'
@@ -509,12 +508,6 @@ export function CareerOpsDialog({
             )}
 
             <div className="mt-auto space-y-2 border-t border-white/10 pt-2">
-              {mission && aircraft ? (
-                <PlayerParkingSelect
-                  flightGroupId={mission.id}
-                  aircraftName={aircraft.aircraftName}
-                />
-              ) : null}
               {airframe && airframe.integrity < 1 ? (
                 <p className="text-xs text-synthwave-pink/80">
                   #{airframe.tailNumber} has unrepaired damage: expect minor system failures.

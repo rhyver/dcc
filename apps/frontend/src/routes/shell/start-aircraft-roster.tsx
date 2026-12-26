@@ -46,7 +46,6 @@ type AircraftRosterProps = {
   carrierType: CarrierType | undefined
   factionsDiffer: boolean
   selectedFaction: Faction | undefined
-  lockFactions?: boolean
   onCustomizeFactions: () => void
   onForceGpsEnabledDateChange: (force: boolean) => void
   onCarrierTypeChange: (type: CarrierType) => void
@@ -69,7 +68,6 @@ export function AircraftRoster({
   carrierType,
   factionsDiffer,
   selectedFaction,
-  lockFactions = false,
   onCustomizeFactions,
   onForceGpsEnabledDateChange,
   onCarrierTypeChange,
@@ -111,7 +109,7 @@ export function AircraftRoster({
             <span className="rounded border border-synthwave-cyan/35 px-2 py-1 text-[0.65rem] text-synthwave-cyan">
               {aircraft.length} TYPES
             </span>
-            {step === 'factions' && !lockFactions ? (
+            {step === 'factions' ? (
               <Button
                 type="button"
                 variant="outline"
@@ -251,7 +249,7 @@ export function AircraftRoster({
             </Select>
           </div>
         ) : null}
-        {step === 'era' && !lockFactions ? (
+        {step === 'era' ? (
           <Button
             type="button"
             variant="outline"
@@ -262,12 +260,7 @@ export function AircraftRoster({
             Customize Factions
           </Button>
         ) : null}
-        {lockFactions ? (
-          <div className="mb-2 rounded border border-synthwave-cyan/25 bg-synthwave-dark/60 px-3 py-2 text-center text-[0.62rem] uppercase tracking-[0.16em] text-synthwave-cyan/75">
-            Fleets locked to Escalation
-          </div>
-        ) : null}
-        {step === 'factions' && !lockFactions ? (
+        {step === 'factions' ? (
           <Button
             type="button"
             variant="outline"

@@ -194,6 +194,8 @@ inteligência e quadro "Logbook" no debriefing.
 
 ### 7. Pacotes montados pelo jogador
 
+**Removido (2026-12-26):** os botões e a lógica saíram do jogo. O texto abaixo descreve a versão antiga.
+
 **Feito (2026-10-16):** `requestPackageSupport` em `ato-planner.ts` e os botões "Request support" sob
 cada voo seu na tela de missão (`routes/campaign/mission/package-support.tsx`).
 

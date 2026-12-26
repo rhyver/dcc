@@ -26,7 +26,6 @@ import { applyMissionStateUpdate } from './mission-state-update'
 import { ImmersionOptions } from '../components/immersion-options'
 import { PlacementOptions } from '../components/placement-options'
 import { WorldOptions } from '../components/world-options'
-import { PackageSupport } from './package-support'
 import { WeatherBriefing } from './weather-briefing'
 import { applyCareerMission } from '@/logic/career/apply-career-mission'
 import { applyMissionRatings, rateClientFlight } from '@/logic/systems/morale'
@@ -673,6 +672,15 @@ export function Mission() {
                         {isGenerated ? '\u2713' : '1'}
                       </div>
                       <span className="text-sm font-medium text-white">Generate Mission File</span>
+                      {!isGenerated && (
+                        <button
+                          onClick={handleGenerate}
+                          disabled={isGenerating}
+                          className="ml-auto h-9 shrink-0 px-5 text-sm font-medium bg-synthwave-pink text-white rounded hover:bg-synthwave-pink/80 disabled:opacity-50 transition-colors shadow-[0_0_15px_color-mix(in_srgb,var(--synthwave-pink)_50%,transparent)]"
+                        >
+                          {isGenerating ? 'Generating...' : 'Generate'}
+                        </button>
+                      )}
                     </div>
                     <p className="text-sm text-white/50 ml-10">
                       Creates a .miz file from your campaign state. Open it in DCS to fly the
@@ -985,13 +993,6 @@ export function Mission() {
                             </div>
                           )}
                         </div>
-                        <button
-                          onClick={handleGenerate}
-                          disabled={isGenerating}
-                          className="h-9 px-5 text-sm font-medium bg-synthwave-pink text-white rounded hover:bg-synthwave-pink/80 disabled:opacity-50 transition-colors shadow-[0_0_15px_color-mix(in_srgb,var(--synthwave-pink)_50%,transparent)]"
-                        >
-                          {isGenerating ? 'Generating...' : 'Generate'}
-                        </button>
                       </div>
                     )}
                   </div>
@@ -1074,26 +1075,20 @@ export function Mission() {
                     showAllAircraft ? undefined : playerAircraftTypes[group.task]
                   )
 
-                  const airborne = hasFlightGroupTakenOff(group, currentTime)
                   return (
-                    <div key={group.id} className="flex flex-col gap-1">
-                      <FlightGroupCard
-                        group={group}
-                        isAirborne={airborne}
-                        showAircraftType
-                        aircraftTypeDisabled={isGenerated || isGenerating}
-                        aircraftTypeOptions={aircraftOptions}
-                        showAllAircraftTypes={showAllAircraft}
-                        onAircraftTypeChange={(aircraftType) =>
-                          handleAircraftTypeChange(group.id, aircraftType)
-                        }
-                        onShowAllAircraftTypesChange={setShowAllAircraft}
-                      />
-                      <PackageSupport
-                        flightGroupId={group.id}
-                        disabled={airborne || isGenerated || isGenerating}
-                      />
-                    </div>
+                    <FlightGroupCard
+                      key={group.id}
+                      group={group}
+                      isAirborne={hasFlightGroupTakenOff(group, currentTime)}
+                      showAircraftType
+                      aircraftTypeDisabled={isGenerated || isGenerating}
+                      aircraftTypeOptions={aircraftOptions}
+                      showAllAircraftTypes={showAllAircraft}
+                      onAircraftTypeChange={(aircraftType) =>
+                        handleAircraftTypeChange(group.id, aircraftType)
+                      }
+                      onShowAllAircraftTypesChange={setShowAllAircraft}
+                    />
                   )
                 })}
               </div>

@@ -2,18 +2,12 @@ import { Check, Clock3, Plane, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 
 import type { CarrierType } from '@dcc/campaign'
-import {
-  DEFAULT_ESCALATION_ERA_DAYS,
-  ESCALATION_FACTION_IDS,
-  isFactionCareerAircraft,
-  type CareerAircraft
-} from '@dcc/data'
+import { isFactionCareerAircraft, type CareerAircraft } from '@dcc/data'
 
 import { cn } from '@/lib/utils'
 
 import { AircraftRoster } from './start-aircraft-roster'
 import {
-  eraMenuOptions,
   eraOptions,
   factionIdsForEra,
   getAircraftCatalog,
@@ -47,12 +41,8 @@ type CampaignStepProps = {
   careerAircraft: CareerAircraft[]
   careerAircraftName: string | undefined
   installedMods?: readonly string[]
-  escalationEnabled: boolean
-  eraDurationDays: number
   onSelectAcquisitionRule: (rule: CareerAcquisitionRule) => void
   onSelectCareerAircraft: (aircraftName: string) => void
-  onToggleEscalation: (enabled: boolean) => void
-  onEraDurationDaysChange: (days: number) => void
   onSelectPlayerSide: (side: PlayerSide) => void
   onSelectEra: (era: CampaignEra) => void
   onSelectPlayerFaction: (factionId: string) => void
@@ -83,12 +73,8 @@ export function CampaignStep({
   careerAircraft,
   careerAircraftName,
   installedMods,
-  escalationEnabled,
-  eraDurationDays,
   onSelectAcquisitionRule,
   onSelectCareerAircraft,
-  onToggleEscalation,
-  onEraDurationDaysChange,
   onSelectPlayerSide,
   onSelectEra,
   onSelectPlayerFaction,
@@ -245,23 +231,17 @@ export function CampaignStep({
             ) : null}
           </div>
         ) : null}
-        {step === 'era' || escalationEnabled ? (
+        {step === 'era' ? (
           <div className="grid gap-2 sm:grid-cols-2">
-            {eraMenuOptions.map((era) => {
-              const isEscalation = era.id === 'Escalation'
-              const isSelected = isEscalation
-                ? escalationEnabled
-                : !escalationEnabled && era.id === selectedEra
-              const eraDefaults = isEscalation
-                ? ESCALATION_FACTION_IDS.Korea
-                : factionIdsForEra(era.id, scenario.theatreName)
+            {eraOptions.map((era) => {
+              const isSelected = era.id === selectedEra
+              const eraDefaults = factionIdsForEra(era.id, scenario.theatreName)
 
               return (
                 <div
                   key={era.id}
                   className={cn(
                     'group flex flex-col rounded-md border text-left transition-all',
-                    isEscalation && isSelected && 'sm:col-span-2',
                     'bg-synthwave-dark/78 shadow-[0_18px_45px_rgba(0,0,0,0.22)] backdrop-blur',
                     isSelected
                       ? 'border-synthwave-pink text-white shadow-[0_0_32px_color-mix(in_srgb,var(--synthwave-pink)_24%,transparent)]'
@@ -271,13 +251,7 @@ export function CampaignStep({
                   <button
                     type="button"
                     className="flex w-full flex-col p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-synthwave-cyan"
-                    onClick={() => {
-                      if (era.id === 'Escalation') {
-                        onToggleEscalation(true)
-                        return
-                      }
-                      onSelectEra(era.id)
-                    }}
+                    onClick={() => onSelectEra(era.id)}
                   >
                     <div className="mb-2 flex w-full items-start justify-between gap-3">
                       <div>
@@ -313,29 +287,6 @@ export function CampaignStep({
                         }
                       </span>
                     </div>
-                    {isEscalation && isSelected ? (
-                      <label
-                        className="flex flex-col gap-1"
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        <div className="flex items-center justify-between text-[0.65rem] uppercase tracking-[0.18em] text-synthwave-light/45">
-                          <span>Days per generation</span>
-                          <span className="retro-font text-synthwave-cyan">{eraDurationDays}</span>
-                        </div>
-                        <input
-                          type="range"
-                          min={1}
-                          max={30}
-                          value={eraDurationDays}
-                          onChange={(event) => onEraDurationDaysChange(Number(event.target.value))}
-                          className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-synthwave-purple/50 accent-synthwave-pink"
-                        />
-                        <div className="text-[0.58rem] text-synthwave-light/40">
-                          Default {DEFAULT_ESCALATION_ERA_DAYS} days. Last generation stays until
-                          the scenario ends.
-                        </div>
-                      </label>
-                    ) : null}
                   </div>
                 </div>
               )
@@ -442,7 +393,7 @@ export function CampaignStep({
       <AircraftRoster
         scenario={scenario}
         step={step}
-        eraLabel={escalationEnabled ? 'Escalation' : selectedEraOption.label}
+        eraLabel={selectedEraOption.label}
         playerFaction={selectedPlayerFaction}
         opponentFaction={selectedOpponentFaction}
         playerFactionId={selectedPlayerFactionId}
@@ -453,7 +404,6 @@ export function CampaignStep({
         carrierType={carrierType}
         factionsDiffer={factionsDiffer}
         selectedFaction={activeFaction}
-        lockFactions={escalationEnabled}
         onCustomizeFactions={onCustomizeFactions}
         onForceGpsEnabledDateChange={onForceGpsEnabledDateChange}
         onCarrierTypeChange={onCarrierTypeChange}

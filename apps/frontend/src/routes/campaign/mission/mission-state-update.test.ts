@@ -987,8 +987,8 @@ describe('applyMissionStateUpdate naval groups', () => {
 })
 
 describe('applyMissionStateUpdate Germany SAM losses', () => {
-  const foundSite = findGermanyIadsSite('BSAM-HAWK-1')
-  if (!foundSite) throw new Error('BSAM-HAWK-1 is missing from the Germany IADS network')
+  const foundSite = findGermanyIadsSite('BSAM-HAWK-19')
+  if (!foundSite) throw new Error('BSAM-HAWK-19 is missing from the Germany IADS network')
   const site = foundSite
 
   function fuldaCampaign(): Campaign {
@@ -1020,7 +1020,7 @@ describe('applyMissionStateUpdate Germany SAM losses', () => {
     )
 
     expect(updated.germanyIadsDeadUnits?.[site.id]).toEqual(site.units.map((unit) => unit.name))
-    expect(updated.germanyIadsDeadUnits?.['BSAM-HAWK-10']).toBeUndefined()
+    expect(updated.germanyIadsDeadUnits?.['BSAM-HAWK-8']).toBeUndefined()
     expect(updated.logs.map((entry) => entry.message)).toContain(`SAM ${site.id} destroyed`)
   })
 
@@ -1051,17 +1051,17 @@ describe('applyMissionStateUpdate Germany SAM losses', () => {
     const updated = applyMissionStateUpdate(
       fuldaCampaign(),
       createMissionState({
-        lostUnits: [trackedUnit('EWR-1-1', 'EWR-1')],
+        lostUnits: [trackedUnit('EWR-28-1', 'EWR-28')],
         groupPositions: {
           blue: { aircraft: [], ground: [], ships: [] },
           red: {
             aircraft: [],
             ground: [
               {
-                name: 'EWR-1',
-                x: 23928,
-                y: -455269,
-                units: [{ name: 'EWR-1-1', type: '55G6 EWR', x: 23928, y: -455269 }]
+                name: 'EWR-28',
+                x: -195775,
+                y: -468033,
+                units: [{ name: 'EWR-28-1', type: 'RLS_19J6', x: -195775, y: -468033 }]
               }
             ],
             ships: []
@@ -1070,8 +1070,8 @@ describe('applyMissionStateUpdate Germany SAM losses', () => {
       })
     )
 
-    expect(updated.germanyIadsDeadUnits?.['EWR-1']).toEqual(['EWR-1-1'])
-    expect(updated.logs.map((entry) => entry.message)).toContain('EWR EWR-1 destroyed')
+    expect(updated.germanyIadsDeadUnits?.['EWR-28']).toEqual(['EWR-28-1'])
+    expect(updated.logs.map((entry) => entry.message)).toContain('EWR EWR-28 destroyed')
   })
 
   test('does not delete a SAM that was never in the mission', () => {

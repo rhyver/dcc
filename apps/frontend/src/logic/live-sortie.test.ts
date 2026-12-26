@@ -255,17 +255,17 @@ describe('applyLiveSortie', () => {
         time: 12 * 3600,
         lostUnits: [
           {
-            name: 'EWR-1-1',
-            groupName: 'EWR-1',
-            type: '55G6 EWR',
-            x: 23928,
-            y: -455269
+            name: 'EWR-28-1',
+            groupName: 'EWR-28',
+            type: 'RLS_19J6',
+            x: -195775,
+            y: -468033
           }
         ]
       })
     )
 
-    expect(updated.germanyIadsDeadUnits?.['EWR-1']).toEqual(['EWR-1-1'])
+    expect(updated.germanyIadsDeadUnits?.['EWR-28']).toEqual(['EWR-28-1'])
     expect(updated.timeMultiplier).toBe(0)
   })
 

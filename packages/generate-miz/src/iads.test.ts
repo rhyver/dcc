@@ -283,7 +283,7 @@ test('registers Fulda search radars and command posts exported for the opponent'
   campaign.era = 'Late CW'
   campaign.coalitions.opponent.samGroups = []
   campaign.coalitions.opponent.ewrGroups = []
-  campaign.germanyIadsDeadUnits = { 'EWR-2': ['EWR-2-1'] }
+  campaign.germanyIadsDeadUnits = { 'EWR-9': ['EWR-9-1'] }
   const germany = theatres.find((theatre) => theatre.name === 'Cold War Germany')!
   const mission = createMission()
   const sites = addGermanyIads(mission, campaign, germany)!
@@ -292,9 +292,9 @@ test('registers Fulda search radars and command posts exported for the opponent'
   expect(sites.opponentSamGroups).toBeGreaterThan(0)
   expect(sites.commandCenters.length).toBeGreaterThan(0)
   expect(config.commandCenters).toEqual(expect.arrayContaining(sites.commandCenters))
-  expect(config.ewrUnitNames).toContain('EWR-1-1')
-  expect(config.ewrUnitNames).not.toContain('EWR-2-1')
-  expect(config.ewrUnitNames).not.toContain('BEWR-1-1')
+  expect(config.ewrUnitNames).toContain('EWR-28-1')
+  expect(config.ewrUnitNames).not.toContain('EWR-9-1')
+  expect(config.ewrUnitNames).not.toContain('BEWR-17-1')
   const exportedNames = mission.coalition.red.country?.[0]?.vehicle?.group.flatMap((group) =>
     group.units.map((unit) => unit.name)
   )

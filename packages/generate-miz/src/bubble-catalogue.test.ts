@@ -224,13 +224,13 @@ describe('buildBubbleCatalogue', () => {
       ...theatre,
       name: 'Cold War Germany'
     })
-    const support = entries.find((entry) => entry.id === 'SPT-1')
+    const support = entries.find((entry) => entry.id === 'SPT-12')
     const parked = entries.find((entry) => entry.id === 'Static A-10A-1')
 
-    expect(support).toMatchObject({ kind: 'ground', groupName: 'SPT-1', enter: 12_000 })
+    expect(support).toMatchObject({ kind: 'ground', groupName: 'SPT-12', enter: 12_000 })
     expect(parked).toMatchObject({ kind: 'static', enter: 12_000 })
     expect(parked?.units[0]?.category).toBe('Planes')
-    expect(entries.find((entry) => entry.id === 'EWR-1')).toMatchObject({
+    expect(entries.find((entry) => entry.id === 'EWR-28')).toMatchObject({
       kind: 'ground',
       iadsEwr: true,
       enter: 150_000,
@@ -258,13 +258,13 @@ describe('buildBubbleCatalogue', () => {
 
   test('leaves a destroyed Germany search radar out of the catalogue', () => {
     const drafted = campaign()
-    drafted.germanyIadsDeadUnits = { 'EWR-1': ['EWR-1-1'] }
+    drafted.germanyIadsDeadUnits = { 'EWR-28': ['EWR-28-1'] }
     const entries = buildBubbleCatalogue(drafted, {
       ...theatre,
       name: 'Cold War Germany'
     })
 
-    expect(entries.find((entry) => entry.id === 'EWR-1')).toBeUndefined()
+    expect(entries.find((entry) => entry.id === 'EWR-28')).toBeUndefined()
     expect(entries.some((entry) => entry.id.startsWith('EWR-'))).toBe(true)
   })
 

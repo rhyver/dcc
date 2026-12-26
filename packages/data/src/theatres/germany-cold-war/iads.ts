@@ -1,5 +1,6 @@
 import { resolveGermanyIadsSiteForEra } from './iads-eras'
 import { germanyIadsSites } from './iads-network'
+import { selectFieldedGermanyIadsSites } from './iads-selection'
 
 export const GERMANY_IADS_THEATRE = 'Cold War Germany'
 export const GERMANY_IADS_DEFENSE_RADIUS_METERS = 100_000
@@ -58,14 +59,17 @@ function dropCoincidentAirbaseClones(sites: GermanyIadsSite[]) {
   })
 }
 
+const fieldedSites = selectFieldedGermanyIadsSites(germanyIadsSites)
+
 export function getGermanyIadsSites(era?: string) {
-  const resolved = germanyIadsSites.flatMap((site) => {
+  const resolved = fieldedSites.flatMap((site) => {
     const resolvedSite = resolveGermanyIadsSiteForEra(site, era)
     return resolvedSite ? [resolvedSite] : []
   })
   return dropCoincidentAirbaseClones(resolved)
 }
 
+/** Looks through the full import, so a save that targets a site no longer fielded still resolves. */
 export function findGermanyIadsSite(id: string) {
   return germanyIadsSites.find((site) => site.id === id)
 }
